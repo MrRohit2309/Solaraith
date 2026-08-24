@@ -1,17 +1,39 @@
-import { Outlet } from "react-router-dom";
+import { motion } from "framer-motion";
+import { Outlet, useLocation } from "react-router-dom";
+
 import { Navbar } from "../components/navbar";
 import AnimatedBackground from "../components/effects/AnimatedBackground";
 
 export default function MainLayout() {
+  const location = useLocation();
+
+  const isDashboard =
+    location.pathname.startsWith("/dashboard") || location.pathname === "/login";
+
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#050816] text-white">
+    <div className="relative min-h-screen overflow-x-hidden bg-[var(--background)] text-[var(--foreground)] transition-colors duration-300">
+
+      {/* Animated Background */}
       <AnimatedBackground />
 
-      <Navbar />
+      {/* Navbar - Hide on Dashboard */}
+      {!isDashboard && <Navbar />}
 
+      {/* Page Content */}
       <main className="relative z-10">
-        <Outlet />
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            duration: 0.3,
+            ease: "easeOut",
+          }}
+        >
+          <Outlet />
+        </motion.div>
       </main>
+
     </div>
   );
 }

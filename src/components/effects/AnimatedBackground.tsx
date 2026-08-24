@@ -2,17 +2,29 @@ import { motion } from "framer-motion";
 
 export default function AnimatedBackground() {
   return (
-    <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#050816]">
-      {/* Main gradient */}
+    <div
+      className="
+        pointer-events-none
+        fixed
+        inset-0
+        -z-10
+        overflow-hidden
+        bg-[var(--background)]
+        transition-colors
+        duration-300
+      "
+    >
+      {/* Main Gradient */}
       <div
         className="
           absolute
           inset-0
-          bg-[radial-gradient(circle_at_20%_20%,rgba(79,70,229,0.18),transparent_35%),radial-gradient(circle_at_80%_30%,rgba(124,58,237,0.15),transparent_35%),radial-gradient(circle_at_50%_90%,rgba(0,229,255,0.08),transparent_40%)]
+          bg-[radial-gradient(circle_at_20%_20%,rgba(99,102,241,0.10),transparent_35%),radial-gradient(circle_at_80%_30%,rgba(139,92,246,0.08),transparent_35%),radial-gradient(circle_at_50%_90%,rgba(6,182,212,0.06),transparent_40%)]
+          dark:bg-[radial-gradient(circle_at_20%_20%,rgba(79,70,229,0.18),transparent_35%),radial-gradient(circle_at_80%_30%,rgba(124,58,237,0.15),transparent_35%),radial-gradient(circle_at_50%_90%,rgba(0,229,255,0.08),transparent_40%)]
         "
       />
 
-      {/* Aurora */}
+      {/* Left Aurora */}
       <motion.div
         animate={{
           x: [0, 80, -40, 0],
@@ -31,11 +43,13 @@ export default function AnimatedBackground() {
           h-96
           w-96
           rounded-full
-          bg-indigo-600/20
+          bg-indigo-500/[0.08]
           blur-[120px]
+          dark:bg-indigo-600/20
         "
       />
 
+      {/* Right Aurora */}
       <motion.div
         animate={{
           x: [0, -70, 50, 0],
@@ -54,16 +68,17 @@ export default function AnimatedBackground() {
           h-96
           w-96
           rounded-full
-          bg-purple-600/20
+          bg-purple-500/[0.07]
           blur-[120px]
+          dark:bg-purple-600/20
         "
       />
 
-      {/* Bottom cyan glow */}
+      {/* Bottom Cyan Glow */}
       <motion.div
         animate={{
           x: [0, 60, -60, 0],
-          opacity: [0.15, 0.25, 0.12, 0.15],
+          opacity: [0.12, 0.2, 0.1, 0.12],
         }}
         transition={{
           duration: 16,
@@ -78,18 +93,21 @@ export default function AnimatedBackground() {
           w-[32rem]
           -translate-x-1/2
           rounded-full
-          bg-cyan-400/20
+          bg-cyan-400/[0.08]
           blur-[140px]
+          dark:bg-cyan-400/20
         "
       />
 
-      {/* Subtle grid */}
+      {/* Subtle Grid */}
       <div
         className="
           absolute
           inset-0
-          opacity-[0.035]
-          [background-image:linear-gradient(rgba(255,255,255,0.8)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.8)_1px,transparent_1px)]
+          opacity-[0.025]
+          dark:opacity-[0.035]
+          [background-image:linear-gradient(rgba(15,23,42,0.35)_1px,transparent_1px),linear-gradient(90deg,rgba(15,23,42,0.35)_1px,transparent_1px)]
+          dark:[background-image:linear-gradient(rgba(255,255,255,0.8)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.8)_1px,transparent_1px)]
           [background-size:64px_64px]
         "
       />
@@ -99,7 +117,8 @@ export default function AnimatedBackground() {
         className="
           absolute
           inset-0
-          bg-[radial-gradient(circle,transparent_30%,#050816_100%)]
+          bg-[radial-gradient(circle,transparent_30%,rgba(245,247,251,0.45)_100%)]
+          dark:bg-[radial-gradient(circle,transparent_30%,#050816_100%)]
         "
       />
     </div>

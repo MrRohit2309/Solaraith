@@ -1,4 +1,5 @@
 import { motion, type Variants } from "framer-motion";
+
 import {
   Bot,
   BrainCircuit,
@@ -121,7 +122,16 @@ const cardVariants: Variants = {
 
 export default function Agents() {
   return (
-    <section className="relative py-28 sm:py-36">
+    <section
+      id="agents"
+      className="
+        relative
+        scroll-mt-24
+        bg-[var(--background)]
+        py-28
+        sm:py-36
+      "
+    >
       <div className="mx-auto max-w-7xl px-6 lg:px-8">
         {/* Section Heading */}
         <motion.div
@@ -131,20 +141,66 @@ export default function Agents() {
           transition={{ duration: 0.7 }}
           className="mx-auto mb-16 max-w-3xl text-center"
         >
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-indigo-400/20 bg-indigo-400/10 px-3 py-1.5 text-xs font-medium uppercase tracking-[0.18em] text-indigo-300">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(0,229,255,0.8)]" />
+          <div
+            className="
+              mb-5
+              inline-flex
+              items-center
+              gap-2
+              rounded-full
+              border
+              border-indigo-400/20
+              bg-indigo-400/10
+              px-3
+              py-1.5
+              text-xs
+              font-medium
+              uppercase
+              tracking-[0.18em]
+              text-indigo-500
+              dark:text-indigo-300
+            "
+          >
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400 shadow-[0_0_10px_rgba(0,229,255,0.8)]" />
             AI Engineering Team
           </div>
 
-          <h2 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+          <h2
+            className="
+              text-3xl
+              font-semibold
+              tracking-tight
+              text-[var(--foreground)]
+              sm:text-4xl
+              lg:text-5xl
+            "
+          >
             Every engineering role.
             <br />
-            <span className="bg-gradient-to-r from-indigo-400 via-purple-400 to-cyan-300 bg-clip-text text-transparent">
+
+            <span
+              className="
+                bg-gradient-to-r
+                from-indigo-500
+                via-purple-500
+                to-cyan-400
+                bg-clip-text
+                text-transparent
+              "
+            >
               Working together.
             </span>
           </h2>
 
-          <p className="mt-5 text-base leading-7 text-white/45 sm:text-lg">
+          <p
+            className="
+              mt-5
+              text-base
+              leading-7
+              text-[var(--muted-foreground)]
+              sm:text-lg
+            "
+          >
             Solaraith coordinates specialized AI agents across the complete
             software development lifecycle.
           </p>
@@ -178,14 +234,15 @@ export default function Agents() {
                   overflow-hidden
                   rounded-2xl
                   border
-                  border-white/10
-                  bg-white/[0.035]
+                  border-[var(--border)]
+                  bg-[var(--surface)]
                   p-6
                   backdrop-blur-xl
-                  shadow-[0_10px_45px_rgba(0,0,0,0.18)]
-                  transition-colors
+                  shadow-[0_10px_45px_var(--shadow)]
+                  transition-all
                   duration-300
-                  hover:border-white/20
+                  hover:border-[var(--border-strong)]
+                  hover:bg-[var(--surface-hover)]
                   ${
                     index === 0 || index === 5
                       ? "lg:col-span-2"
@@ -214,28 +271,88 @@ export default function Agents() {
                 />
 
                 {/* Top Highlight */}
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+                <div
+                  className="
+                    pointer-events-none
+                    absolute
+                    inset-x-0
+                    top-0
+                    h-px
+                    bg-gradient-to-r
+                    from-transparent
+                    via-indigo-400/30
+                    to-transparent
+                    opacity-0
+                    transition-opacity
+                    duration-300
+                    group-hover:opacity-100
+                  "
+                />
 
                 <div className="relative z-10">
                   {/* Icon + Status */}
                   <div className="mb-8 flex items-center justify-between">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05]">
-                      <Icon className="h-5 w-5 text-white/75 transition-colors duration-300 group-hover:text-cyan-300" />
+                    <div
+                      className="
+                        flex
+                        h-11
+                        w-11
+                        items-center
+                        justify-center
+                        rounded-xl
+                        border
+                        border-[var(--border)]
+                        bg-[var(--surface-hover)]
+                      "
+                    >
+                      <Icon
+                        className="
+                          h-5
+                          w-5
+                          text-[var(--foreground-secondary)]
+                          transition-colors
+                          duration-300
+                          group-hover:text-cyan-500
+                          dark:group-hover:text-cyan-300
+                        "
+                      />
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-white/35">
+                    <div
+                      className="
+                        flex
+                        items-center
+                        gap-2
+                        text-xs
+                        text-[var(--subtle-foreground)]
+                      "
+                    >
                       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                       {agent.status}
                     </div>
                   </div>
 
                   {/* Agent Name */}
-                  <h3 className="text-lg font-semibold text-white">
+                  <h3
+                    className="
+                      text-lg
+                      font-semibold
+                      text-[var(--foreground)]
+                    "
+                  >
                     {agent.name}
                   </h3>
 
                   {/* Description */}
-                  <p className="mt-2 max-w-sm text-sm leading-6 text-white/40">
+                  <p
+                    className="
+                      mt-2
+                      max-w-sm
+                      text-sm
+                      leading-6
+                      text-[var(--muted-foreground)]
+                    "
+                  >
                     {agent.description}
                   </p>
 
@@ -245,7 +362,15 @@ export default function Agents() {
                     <span className="h-1 w-5 rounded-full bg-purple-400/40" />
                     <span className="h-1 w-3 rounded-full bg-cyan-400/30" />
 
-                    <span className="ml-auto text-[10px] uppercase tracking-wider text-white/25">
+                    <span
+                      className="
+                        ml-auto
+                        text-[10px]
+                        uppercase
+                        tracking-wider
+                        text-[var(--subtle-foreground)]
+                      "
+                    >
                       Agent Active
                     </span>
                   </div>

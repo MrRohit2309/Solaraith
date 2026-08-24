@@ -121,11 +121,45 @@ const cardVariants: Variants = {
 
 export default function Features() {
   return (
-    <section className="relative overflow-hidden py-28 sm:py-36">
+    <section
+      id="features"
+      className="
+        relative
+        scroll-mt-24
+        overflow-hidden
+        bg-[var(--background)]
+        py-28
+        sm:py-36
+      "
+    >
       {/* Ambient Background */}
-      <div className="pointer-events-none absolute left-1/4 top-1/3 h-[500px] w-[500px] rounded-full bg-indigo-500/[0.05] blur-[140px]" />
+      <div
+        className="
+          pointer-events-none
+          absolute
+          left-1/4
+          top-1/3
+          h-[500px]
+          w-[500px]
+          rounded-full
+          bg-indigo-500/[0.05]
+          blur-[140px]
+        "
+      />
 
-      <div className="pointer-events-none absolute bottom-1/4 right-1/4 h-[450px] w-[450px] rounded-full bg-cyan-500/[0.04] blur-[130px]" />
+      <div
+        className="
+          pointer-events-none
+          absolute
+          bottom-1/4
+          right-1/4
+          h-[450px]
+          w-[450px]
+          rounded-full
+          bg-cyan-500/[0.04]
+          blur-[130px]
+        "
+      />
 
       <div className="relative mx-auto max-w-7xl px-6 lg:px-8">
         {/* Header */}
@@ -136,20 +170,68 @@ export default function Features() {
           transition={{ duration: 0.7 }}
           className="mx-auto mb-16 max-w-3xl text-center"
         >
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-indigo-400/20 bg-indigo-400/[0.07] px-3 py-1.5 text-xs font-medium uppercase tracking-[0.18em] text-indigo-300">
+          {/* Badge */}
+          <div
+            className="
+              mb-5
+              inline-flex
+              items-center
+              gap-2
+              rounded-full
+              border
+              border-indigo-400/20
+              bg-indigo-400/[0.07]
+              px-3
+              py-1.5
+              text-xs
+              font-medium
+              uppercase
+              tracking-[0.18em]
+              text-indigo-500
+              dark:text-indigo-300
+            "
+          >
             <Sparkles className="h-3 w-3" />
             One Platform. Entire Engineering Team.
           </div>
 
-          <h2 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+          {/* Heading */}
+          <h2
+            className="
+              text-3xl
+              font-semibold
+              tracking-tight
+              text-[var(--foreground)]
+              sm:text-4xl
+              lg:text-5xl
+            "
+          >
             Everything required to
             <br />
-            <span className="bg-gradient-to-r from-indigo-400 via-purple-400 to-cyan-300 bg-clip-text text-transparent">
+            <span
+              className="
+                bg-gradient-to-r
+                from-indigo-500
+                via-purple-500
+                to-cyan-400
+                bg-clip-text
+                text-transparent
+              "
+            >
               ship real software.
             </span>
           </h2>
 
-          <p className="mt-5 text-base leading-7 text-white/45 sm:text-lg">
+          {/* Description */}
+          <p
+            className="
+              mt-5
+              text-base
+              leading-7
+              text-[var(--muted-foreground)]
+              sm:text-lg
+            "
+          >
             From the first requirement to production deployment, Solaraith
             coordinates specialized AI agents across the complete engineering
             lifecycle.
@@ -177,46 +259,163 @@ export default function Features() {
                     duration: 0.25,
                   },
                 }}
-                className={`group relative overflow-hidden rounded-3xl border border-white/10 bg-white/[0.035] p-6 backdrop-blur-xl transition-colors duration-300 hover:border-white/20 hover:bg-white/[0.05] sm:p-7 ${feature.className}`}
+                className={`
+                  group
+                  relative
+                  overflow-hidden
+                  rounded-3xl
+                  border
+                  border-[var(--border)]
+                  bg-[var(--surface)]
+                  p-6
+                  shadow-[0_10px_45px_var(--shadow)]
+                  backdrop-blur-xl
+                  transition-all
+                  duration-300
+                  hover:border-[var(--border-strong)]
+                  hover:bg-[var(--surface-hover)]
+                  sm:p-7
+                  ${feature.className}
+                `}
               >
                 {/* Card Gradient */}
                 <div
-                  className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${feature.gradient} opacity-50 transition-opacity duration-500 group-hover:opacity-100`}
+                  className={`
+                    pointer-events-none
+                    absolute
+                    inset-0
+                    bg-gradient-to-br
+                    ${feature.gradient}
+                    opacity-50
+                    transition-opacity
+                    duration-500
+                    group-hover:opacity-100
+                  `}
                 />
 
                 {/* Glow */}
-                <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-cyan-400/[0.08] opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-100" />
+                <div
+                  className="
+                    pointer-events-none
+                    absolute
+                    -right-16
+                    -top-16
+                    h-40
+                    w-40
+                    rounded-full
+                    bg-cyan-400/[0.08]
+                    opacity-0
+                    blur-3xl
+                    transition-opacity
+                    duration-500
+                    group-hover:opacity-100
+                  "
+                />
 
                 {/* Top Line */}
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+                <div
+                  className="
+                    pointer-events-none
+                    absolute
+                    inset-x-0
+                    top-0
+                    h-px
+                    bg-gradient-to-r
+                    from-transparent
+                    via-indigo-400/30
+                    to-transparent
+                    opacity-0
+                    transition-opacity
+                    duration-300
+                    group-hover:opacity-100
+                  "
+                />
 
                 <div className="relative z-10">
                   {/* Icon */}
                   <div className="flex items-center justify-between">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.05] shadow-[0_8px_30px_rgba(0,0,0,0.15)]">
-                      <Icon className="h-5 w-5 text-white/70 transition-all duration-300 group-hover:scale-110 group-hover:text-cyan-300" />
+                    <div
+                      className="
+                        flex
+                        h-12
+                        w-12
+                        items-center
+                        justify-center
+                        rounded-2xl
+                        border
+                        border-[var(--border)]
+                        bg-[var(--surface-hover)]
+                        shadow-[0_8px_30px_var(--shadow)]
+                      "
+                    >
+                      <Icon
+                        className="
+                          h-5
+                          w-5
+                          text-[var(--foreground-secondary)]
+                          transition-all
+                          duration-300
+                          group-hover:scale-110
+                          group-hover:text-cyan-500
+                        "
+                      />
                     </div>
 
-                    <span className="font-mono text-[10px] tracking-widest text-white/15">
+                    <span
+                      className="
+                        font-mono
+                        text-[10px]
+                        tracking-widest
+                        text-[var(--subtle-foreground)]
+                      "
+                    >
                       AI
                     </span>
                   </div>
 
                   {/* Content */}
                   <div className="mt-8">
-                    <h3 className="text-lg font-semibold text-white sm:text-xl">
+                    <h3
+                      className="
+                        text-lg
+                        font-semibold
+                        text-[var(--foreground)]
+                        sm:text-xl
+                      "
+                    >
                       {feature.title}
                     </h3>
 
-                    <p className="mt-3 max-w-xl text-sm leading-6 text-white/40">
+                    <p
+                      className="
+                        mt-3
+                        max-w-xl
+                        text-sm
+                        leading-6
+                        text-[var(--muted-foreground)]
+                      "
+                    >
                       {feature.description}
                     </p>
                   </div>
 
                   {/* Bottom Indicator */}
                   <div className="mt-8 flex items-center gap-2">
-                    <span className="h-1 w-8 rounded-full bg-indigo-400/60 transition-all duration-500 group-hover:w-12 group-hover:bg-cyan-300/70" />
+                    <span
+                      className="
+                        h-1
+                        w-8
+                        rounded-full
+                        bg-indigo-400/60
+                        transition-all
+                        duration-500
+                        group-hover:w-12
+                        group-hover:bg-cyan-400/70
+                      "
+                    />
+
                     <span className="h-1 w-4 rounded-full bg-purple-400/40" />
+
                     <span className="h-1 w-2 rounded-full bg-cyan-400/30" />
                   </div>
                 </div>

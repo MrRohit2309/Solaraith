@@ -1,0 +1,863 @@
+import { motion } from "framer-motion";
+
+import {
+  Activity,
+  ArrowRight,
+  BrainCircuit,
+  CheckCircle2,
+  Clock3,
+  Code2,
+  Database,
+  FolderKanban,
+  GitBranch,
+  Plus,
+  Rocket,
+  ShieldCheck,
+  Sparkles,
+  TestTube2,
+  Zap,
+} from "lucide-react";
+
+import { Link } from "react-router-dom";
+
+const projects = [
+  {
+    name: "AI Learning Platform",
+    description: "AI-powered personalized learning application",
+    status: "Building",
+    progress: 72,
+    updated: "2 min ago",
+  },
+  {
+    name: "Task Management SaaS",
+    description: "Collaborative task management platform",
+    status: "Completed",
+    progress: 100,
+    updated: "18 min ago",
+  },
+  {
+    name: "E-Commerce Platform",
+    description: "Full-stack online shopping application",
+    status: "Testing",
+    progress: 86,
+    updated: "34 min ago",
+  },
+];
+
+const agents = [
+  {
+    name: "Architecture",
+    icon: BrainCircuit,
+    status: "Active",
+  },
+  {
+    name: "Backend",
+    icon: Code2,
+    status: "Generating",
+  },
+  {
+    name: "Database",
+    icon: Database,
+    status: "Designing",
+  },
+  {
+    name: "Testing",
+    icon: TestTube2,
+    status: "Waiting",
+  },
+  {
+    name: "Security",
+    icon: ShieldCheck,
+    status: "Scanning",
+  },
+  {
+    name: "Deployment",
+    icon: Rocket,
+    status: "Ready",
+  },
+];
+
+const activities = [
+  {
+    text: "Architecture Agent generated system blueprint",
+    time: "2 min ago",
+    icon: GitBranch,
+  },
+  {
+    text: "Backend Agent generated authentication APIs",
+    time: "5 min ago",
+    icon: Code2,
+  },
+  {
+    text: "Database Agent created PostgreSQL schema",
+    time: "8 min ago",
+    icon: Database,
+  },
+  {
+    text: "Security Agent completed vulnerability scan",
+    time: "12 min ago",
+    icon: ShieldCheck,
+  },
+];
+
+export default function Dashboard() {
+  return (
+    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <div className="relative min-w-0 flex-1 overflow-hidden">
+          {/* Ambient Glow */}
+          <div
+            className="
+              pointer-events-none
+              absolute
+              left-1/4
+              top-0
+              h-[400px]
+              w-[400px]
+              rounded-full
+              bg-indigo-500/[0.06]
+              blur-[140px]
+            "
+          />
+
+          <div className="relative mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:py-10">
+            {/* Header */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.55,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              className="
+                relative
+                flex
+                flex-col
+                gap-5
+                md:flex-row
+                md:items-center
+                md:justify-between
+              "
+            >
+              <div>
+                <div
+                  className="
+                    mb-3
+                    inline-flex
+                    items-center
+                    gap-2
+                    rounded-full
+                    border
+                    border-indigo-400/15
+                    bg-indigo-400/[0.06]
+                    px-3
+                    py-1.5
+                    text-[10px]
+                    font-semibold
+                    uppercase
+                    tracking-[0.16em]
+                    text-indigo-500
+                  "
+                >
+                  <Sparkles className="h-3 w-3" />
+                  AI Engineering Workspace
+                </div>
+
+                <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                  Welcome back.
+                </h1>
+
+                <p className="mt-2 text-sm text-[var(--muted-foreground)] sm:text-base">
+                  Manage your projects and monitor your AI engineering team.
+                </p>
+              </div>
+
+              <Link
+                to="/dashboard/new"
+                className="
+                  group
+                  inline-flex
+                  items-center
+                  justify-center
+                  gap-2
+                  rounded-xl
+                  bg-gradient-to-r
+                  from-indigo-500
+                  via-purple-500
+                  to-blue-500
+                  px-5
+                  py-3
+                  text-sm
+                  font-semibold
+                  text-white
+                  shadow-[0_0_30px_rgba(99,102,241,0.18)]
+                  transition-all
+                  duration-300
+                  hover:-translate-y-0.5
+                  hover:shadow-[0_0_40px_rgba(99,102,241,0.32)]
+                "
+              >
+                <Plus className="h-4 w-4" />
+                New Project
+                <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+              </Link>
+            </motion.div>
+
+            {/* Stats */}
+            <div className="relative mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <StatCard
+                icon={FolderKanban}
+                label="Total Projects"
+                value="12"
+                detail="+3 this month"
+                delay={0.05}
+              />
+
+              <StatCard
+                icon={Activity}
+                label="Active Agents"
+                value="7"
+                detail="Currently working"
+                delay={0.1}
+              />
+
+              <StatCard
+                icon={CheckCircle2}
+                label="Completed"
+                value="8"
+                detail="Production ready"
+                delay={0.15}
+              />
+
+              <StatCard
+                icon={Clock3}
+                label="Build Time"
+                value="14m"
+                detail="Average project"
+                delay={0.2}
+              />
+            </div>
+
+            {/* Main Content */}
+            <div
+              className="
+                relative
+                mt-6
+                grid
+                gap-6
+                xl:grid-cols-[minmax(0,1fr)_350px]
+              "
+            >
+              {/* Projects */}
+              <motion.section
+                initial={{ opacity: 0, y: 25 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.6,
+                  delay: 0.15,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="
+                  rounded-3xl
+                  border
+                  border-[var(--border)]
+                  bg-[var(--surface)]
+                  p-5
+                  shadow-[0_20px_70px_var(--shadow)]
+                  backdrop-blur-2xl
+                  sm:p-6
+                "
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-semibold">
+                      Recent Projects
+                    </h2>
+
+                    <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                      Your latest AI-generated applications
+                    </p>
+                  </div>
+
+                  <Link
+                    to="/dashboard/new"
+                    className="
+                      hidden
+                      items-center
+                      gap-1
+                      text-xs
+                      font-medium
+                      text-indigo-500
+                      transition-colors
+                      hover:text-indigo-400
+                      sm:flex
+                    "
+                  >
+                    Create project
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+
+                <div className="mt-5 space-y-3">
+                  {projects.map((project, index) => (
+                    <motion.article
+                      key={project.name}
+                      initial={{ opacity: 0, x: -15 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{
+                        duration: 0.45,
+                        delay: 0.2 + index * 0.08,
+                      }}
+                      className="
+                        group
+                        rounded-2xl
+                        border
+                        border-[var(--border)]
+                        bg-[var(--surface-hover)]
+                        p-4
+                        transition-all
+                        duration-300
+                        hover:-translate-y-0.5
+                        hover:border-indigo-400/20
+                      "
+                    >
+                      <div
+                        className="
+                          flex
+                          flex-col
+                          gap-4
+                          sm:flex-row
+                          sm:items-center
+                          sm:justify-between
+                        "
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className="
+                              flex
+                              h-10
+                              w-10
+                              shrink-0
+                              items-center
+                              justify-center
+                              rounded-xl
+                              border
+                              border-[var(--border)]
+                              bg-[var(--surface)]
+                              text-indigo-500
+                            "
+                          >
+                            <FolderKanban className="h-4 w-4" />
+                          </div>
+
+                          <div className="min-w-0">
+                            <h3 className="truncate text-sm font-semibold">
+                              {project.name}
+                            </h3>
+
+                            <p className="mt-1 truncate text-xs text-[var(--muted-foreground)]">
+                              {project.description}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <StatusBadge status={project.status} />
+
+                          <span className="hidden text-[10px] text-[var(--subtle-foreground)] sm:block">
+                            {project.updated}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mt-4">
+                        <div className="mb-2 flex items-center justify-between">
+                          <span className="text-[9px] uppercase tracking-[0.14em] text-[var(--subtle-foreground)]">
+                            Build Progress
+                          </span>
+
+                          <span className="text-[10px] font-medium text-[var(--muted-foreground)]">
+                            {project.progress}%
+                          </span>
+                        </div>
+
+                        <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-hover)]">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{
+                              width: `${project.progress}%`,
+                            }}
+                            transition={{
+                              duration: 0.9,
+                              delay: 0.35 + index * 0.1,
+                            }}
+                            className="
+                              h-full
+                              rounded-full
+                              bg-gradient-to-r
+                              from-indigo-500
+                              via-purple-500
+                              to-cyan-400
+                            "
+                          />
+                        </div>
+                      </div>
+                    </motion.article>
+                  ))}
+                </div>
+
+                {/* Project Overview */}
+                <Link
+                  to="/dashboard/project"
+                  className="
+                    group
+                    mt-5
+                    flex
+                    w-full
+                    items-center
+                    justify-center
+                    gap-2
+                    rounded-xl
+                    border
+                    border-[var(--border)]
+                    bg-[var(--surface-hover)]
+                    px-4
+                    py-3
+                    text-xs
+                    font-semibold
+                    text-[var(--foreground-secondary)]
+                    transition-all
+                    duration-300
+                    hover:-translate-y-0.5
+                    hover:border-indigo-400/20
+                    hover:text-indigo-500
+                  "
+                >
+                  View Project Overview
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1" />
+                </Link>
+              </motion.section>
+
+              {/* Agent Overview */}
+              <motion.section
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{
+                  duration: 0.6,
+                  delay: 0.2,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="
+                  rounded-3xl
+                  border
+                  border-[var(--border)]
+                  bg-[var(--surface)]
+                  p-5
+                  shadow-[0_20px_70px_var(--shadow)]
+                  backdrop-blur-2xl
+                "
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-semibold">
+                      AI Engineering Team
+                    </h2>
+
+                    <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                      Current agent status
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 text-[10px] text-emerald-500">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                    Online
+                  </div>
+                </div>
+
+                <div className="mt-5 space-y-2">
+                  {agents.map((agent, index) => {
+                    const Icon = agent.icon;
+
+                    return (
+                      <div
+                        key={agent.name}
+                        className="
+                          flex
+                          items-center
+                          justify-between
+                          rounded-xl
+                          border
+                          border-transparent
+                          bg-[var(--surface-hover)]
+                          px-3
+                          py-3
+                          transition-all
+                          duration-300
+                          hover:border-[var(--border)]
+                        "
+                      >
+                        <div className="flex items-center gap-3">
+                          <div
+                            className="
+                              flex
+                              h-8
+                              w-8
+                              items-center
+                              justify-center
+                              rounded-lg
+                              bg-indigo-500/10
+                              text-indigo-500
+                            "
+                          >
+                            <Icon className="h-3.5 w-3.5" />
+                          </div>
+
+                          <span className="text-xs font-medium">
+                            {agent.name}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`
+                              h-1.5
+                              w-1.5
+                              rounded-full
+                              ${
+                                index === 3 || index === 5
+                                  ? "bg-slate-400"
+                                  : "animate-pulse bg-emerald-400"
+                              }
+                            `}
+                          />
+
+                          <span className="text-[9px] text-[var(--muted-foreground)]">
+                            {agent.status}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <Link
+                  to="/dashboard/agents"
+                  className="
+                    mt-4
+                    flex
+                    w-full
+                    items-center
+                    justify-center
+                    gap-2
+                    rounded-xl
+                    border
+                    border-[var(--border)]
+                    bg-[var(--surface-hover)]
+                    px-4
+                    py-3
+                    text-xs
+                    font-semibold
+                    text-[var(--foreground-secondary)]
+                    transition-all
+                    duration-300
+                    hover:-translate-y-0.5
+                    hover:border-indigo-400/20
+                    hover:text-indigo-500
+                  "
+                >
+                  Open Command Center
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </motion.section>
+            </div>
+
+            {/* Activity */}
+            <motion.section
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.6,
+                delay: 0.25,
+              }}
+              className="
+                relative
+                mt-6
+                rounded-3xl
+                border
+                border-[var(--border)]
+                bg-[var(--surface)]
+                p-5
+                shadow-[0_20px_70px_var(--shadow)]
+                backdrop-blur-2xl
+                sm:p-6
+              "
+            >
+              <div className="flex items-center gap-3">
+                <div
+                  className="
+                    flex
+                    h-9
+                    w-9
+                    items-center
+                    justify-center
+                    rounded-xl
+                    bg-cyan-500/10
+                    text-cyan-500
+                  "
+                >
+                  <Activity className="h-4 w-4" />
+                </div>
+
+                <div>
+                  <h2 className="text-sm font-semibold">
+                    Recent Activity
+                  </h2>
+
+                  <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
+                    Latest actions from your engineering team
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 grid gap-3 md:grid-cols-2">
+                {activities.map((activity, index) => {
+                  const Icon = activity.icon;
+
+                  return (
+                    <div
+                      key={`${activity.text}-${index}`}
+                      className="
+                        flex
+                        items-center
+                        gap-3
+                        rounded-2xl
+                        border
+                        border-[var(--border)]
+                        bg-[var(--surface-hover)]
+                        p-4
+                      "
+                    >
+                      <div
+                        className="
+                          flex
+                          h-9
+                          w-9
+                          shrink-0
+                          items-center
+                          justify-center
+                          rounded-xl
+                          bg-indigo-500/10
+                          text-indigo-500
+                        "
+                      >
+                        <Icon className="h-4 w-4" />
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="text-xs leading-5 text-[var(--foreground-secondary)]">
+                          {activity.text}
+                        </p>
+
+                        <p className="mt-1 text-[9px] text-[var(--subtle-foreground)]">
+                          {activity.time}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.section>
+
+            {/* Quick Start */}
+            <motion.div
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.55,
+                delay: 0.3,
+              }}
+              className="
+                relative
+                mt-6
+                overflow-hidden
+                rounded-3xl
+                border
+                border-indigo-400/15
+                bg-gradient-to-r
+                from-indigo-500/[0.08]
+                via-purple-500/[0.05]
+                to-cyan-500/[0.06]
+                p-6
+              "
+            >
+              <div
+                className="
+                  pointer-events-none
+                  absolute
+                  -right-20
+                  -top-20
+                  h-48
+                  w-48
+                  rounded-full
+                  bg-indigo-500/10
+                  blur-3xl
+                "
+              />
+
+              <div
+                className="
+                  relative
+                  flex
+                  flex-col
+                  gap-5
+                  sm:flex-row
+                  sm:items-center
+                  sm:justify-between
+                "
+              >
+                <div>
+                  <div className="flex items-center gap-2 text-indigo-500">
+                    <Zap className="h-4 w-4" />
+
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.15em]">
+                      Start Building
+                    </span>
+                  </div>
+
+                  <h2 className="mt-2 text-lg font-semibold">
+                    Have a new software idea?
+                  </h2>
+
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    Describe it and let your AI engineering team take over.
+                  </p>
+                </div>
+
+                <Link
+                  to="/dashboard/new"
+                  className="
+                    inline-flex
+                    shrink-0
+                    items-center
+                    justify-center
+                    gap-2
+                    rounded-xl
+                    bg-[var(--foreground)]
+                    px-5
+                    py-3
+                    text-xs
+                    font-semibold
+                    text-[var(--background)]
+                    transition-all
+                    duration-300
+                    hover:-translate-y-0.5
+                    hover:opacity-90
+                  "
+                >
+                  Create Project
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </motion.div>
+          </div>
+      </div>
+    </main>
+  );
+}
+
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  detail,
+  delay,
+}: {
+  icon: typeof FolderKanban;
+  label: string;
+  value: string;
+  detail: string;
+  delay: number;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: 0.5,
+        delay,
+      }}
+      className="
+        rounded-2xl
+        border
+        border-[var(--border)]
+        bg-[var(--surface)]
+        p-5
+        shadow-[0_12px_45px_var(--shadow)]
+        backdrop-blur-xl
+      "
+    >
+      <div className="flex items-center justify-between">
+        <div
+          className="
+            flex
+            h-9
+            w-9
+            items-center
+            justify-center
+            rounded-xl
+            bg-indigo-500/10
+            text-indigo-500
+          "
+        >
+          <Icon className="h-4 w-4" />
+        </div>
+
+        <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
+          Live
+        </span>
+      </div>
+
+      <p className="mt-5 text-2xl font-semibold tracking-tight">
+        {value}
+      </p>
+
+      <p className="mt-1 text-xs font-medium text-[var(--foreground-secondary)]">
+        {label}
+      </p>
+
+      <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
+        {detail}
+      </p>
+    </motion.div>
+  );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const completed = status === "Completed";
+  const testing = status === "Testing";
+
+  return (
+    <span
+      className={`
+        inline-flex
+        items-center
+        gap-1.5
+        rounded-full
+        border
+        px-2.5
+        py-1
+        text-[9px]
+        font-medium
+        ${
+          completed
+            ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-500"
+            : testing
+              ? "border-amber-400/20 bg-amber-400/10 text-amber-500"
+              : "border-indigo-400/20 bg-indigo-400/10 text-indigo-500"
+        }
+      `}
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {status}
+    </span>
+  );
+}

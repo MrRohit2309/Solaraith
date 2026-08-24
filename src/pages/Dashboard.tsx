@@ -1,3 +1,3 @@
-export default function Dashboard() {
-  return <h1>Dashboard</h1>;
-}
+import Dashboard from "../components/dashboard/Dashboard";
+
+export default Dashboard;

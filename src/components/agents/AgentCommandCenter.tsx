@@ -1,4 +1,5 @@
 import { motion, type Variants } from "framer-motion";
+
 import {
   BrainCircuit,
   CheckCircle2,
@@ -87,7 +88,7 @@ const cardVariants: Variants = {
 
 export default function AgentCommandCenter() {
   return (
-    <section className="relative overflow-hidden py-28 sm:py-36">
+    <section className="relative overflow-hidden bg-[var(--background)] py-28 sm:py-36">
       {/* Ambient Glow */}
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-[650px] w-[650px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-purple-500/[0.06] blur-[150px]" />
 
@@ -100,20 +101,20 @@ export default function AgentCommandCenter() {
           transition={{ duration: 0.7 }}
           className="mx-auto mb-14 max-w-3xl text-center"
         >
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-purple-400/20 bg-purple-400/[0.07] px-3 py-1.5 text-xs font-medium uppercase tracking-[0.18em] text-purple-300">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-purple-300 shadow-[0_0_10px_rgba(168,85,247,0.8)]" />
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-purple-400/20 bg-purple-400/[0.07] px-3 py-1.5 text-xs font-medium uppercase tracking-[0.18em] text-purple-500 dark:text-purple-300">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-purple-400 shadow-[0_0_10px_rgba(168,85,247,0.8)]" />
             Live Agent Command Center
           </div>
 
-          <h2 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+          <h2 className="text-3xl font-semibold tracking-tight text-[var(--foreground)] sm:text-4xl lg:text-5xl">
             Watch your AI team
             <br />
-            <span className="bg-gradient-to-r from-indigo-400 via-purple-400 to-cyan-300 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-400 bg-clip-text text-transparent">
               build in real time.
             </span>
           </h2>
 
-          <p className="mt-5 text-base leading-7 text-white/45 sm:text-lg">
+          <p className="mt-5 text-base leading-7 text-[var(--muted-foreground)] sm:text-lg">
             Every agent has a specific responsibility, works independently,
             and coordinates with the rest of the engineering team.
           </p>
@@ -125,34 +126,49 @@ export default function AgentCommandCenter() {
           whileInView={{ opacity: 1, scale: 1 }}
           viewport={{ once: true, amount: 0.15 }}
           transition={{ duration: 0.8 }}
-          className="relative overflow-hidden rounded-3xl border border-white/10 bg-white/[0.025] p-4 shadow-[0_30px_100px_rgba(0,0,0,0.35)] backdrop-blur-2xl sm:p-6"
+          className="
+            relative
+            overflow-hidden
+            rounded-3xl
+            border
+            border-[var(--border)]
+            bg-[var(--surface)]
+            p-4
+            shadow-[0_30px_100px_var(--shadow)]
+            backdrop-blur-2xl
+            sm:p-6
+          "
         >
           {/* Top Bar */}
-          <div className="mb-6 flex flex-col gap-4 border-b border-white/10 pb-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mb-6 flex flex-col gap-4 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/20 bg-cyan-400/[0.07]">
-                <BrainCircuit className="h-5 w-5 text-cyan-300" />
+                <BrainCircuit className="h-5 w-5 text-cyan-500 dark:text-cyan-300" />
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-white">
+                <h3 className="text-sm font-semibold text-[var(--foreground)]">
                   Solaraith Engineering Core
                 </h3>
-                <p className="mt-0.5 text-xs text-white/30">
+
+                <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
                   Autonomous development pipeline
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-3">
+              {/* System Status */}
               <div className="flex items-center gap-2 rounded-full border border-emerald-400/15 bg-emerald-400/[0.06] px-3 py-1.5">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                <span className="text-xs text-emerald-300">
+
+                <span className="text-xs text-emerald-500 dark:text-emerald-300">
                   System Online
                 </span>
               </div>
 
-              <div className="hidden rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-white/35 sm:block">
+              {/* Agent Count */}
+              <div className="hidden rounded-full border border-[var(--border)] bg-[var(--surface-hover)] px-3 py-1.5 text-xs text-[var(--muted-foreground)] sm:block">
                 6 Agents Active
               </div>
             </div>
@@ -177,7 +193,20 @@ export default function AgentCommandCenter() {
                     y: -4,
                     transition: { duration: 0.2 },
                   }}
-                  className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035] p-5 transition-colors duration-300 hover:border-white/20 hover:bg-white/[0.05]"
+                  className="
+                    group
+                    relative
+                    overflow-hidden
+                    rounded-2xl
+                    border
+                    border-[var(--border)]
+                    bg-[var(--surface)]
+                    p-5
+                    transition-colors
+                    duration-300
+                    hover:border-[var(--border-strong)]
+                    hover:bg-[var(--surface-hover)]
+                  "
                 >
                   {/* Glow */}
                   <div
@@ -187,19 +216,19 @@ export default function AgentCommandCenter() {
                   <div className="relative z-10">
                     {/* Agent Header */}
                     <div className="flex items-start justify-between">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05]">
-                        <Icon className="h-4.5 w-4.5 text-white/70 transition-colors group-hover:text-cyan-300" />
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-hover)]">
+                        <Icon className="h-4.5 w-4.5 text-[var(--foreground-secondary)] transition-colors group-hover:text-cyan-500 dark:group-hover:text-cyan-300" />
                       </div>
 
                       <div className="flex items-center gap-1.5">
                         {agent.status === "Generating" ||
                         agent.status === "Thinking" ? (
-                          <Loader2 className="h-3 w-3 animate-spin text-cyan-300" />
+                          <Loader2 className="h-3 w-3 animate-spin text-cyan-500 dark:text-cyan-300" />
                         ) : (
-                          <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                          <CheckCircle2 className="h-3 w-3 text-emerald-500 dark:text-emerald-400" />
                         )}
 
-                        <span className="text-[10px] uppercase tracking-wider text-white/35">
+                        <span className="text-[10px] uppercase tracking-wider text-[var(--subtle-foreground)]">
                           {agent.status}
                         </span>
                       </div>
@@ -207,11 +236,11 @@ export default function AgentCommandCenter() {
 
                     {/* Agent Info */}
                     <div className="mt-5">
-                      <h4 className="text-sm font-semibold text-white">
+                      <h4 className="text-sm font-semibold text-[var(--foreground)]">
                         {agent.name}
                       </h4>
 
-                      <p className="mt-1.5 truncate text-xs text-white/35">
+                      <p className="mt-1.5 truncate text-xs text-[var(--muted-foreground)]">
                         {agent.task}
                       </p>
                     </div>
@@ -219,16 +248,16 @@ export default function AgentCommandCenter() {
                     {/* Progress */}
                     <div className="mt-5">
                       <div className="mb-2 flex items-center justify-between">
-                        <span className="text-[10px] uppercase tracking-wider text-white/25">
+                        <span className="text-[10px] uppercase tracking-wider text-[var(--subtle-foreground)]">
                           Progress
                         </span>
 
-                        <span className="font-mono text-[10px] text-white/40">
+                        <span className="font-mono text-[10px] text-[var(--muted-foreground)]">
                           {agent.progress}%
                         </span>
                       </div>
 
-                      <div className="h-1 overflow-hidden rounded-full bg-white/[0.06]">
+                      <div className="h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.06]">
                         <motion.div
                           initial={{ width: 0 }}
                           whileInView={{ width: `${agent.progress}%` }}
@@ -250,29 +279,32 @@ export default function AgentCommandCenter() {
 
           {/* Bottom Pipeline */}
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-white/10 bg-black/10 p-4">
-              <p className="text-[10px] uppercase tracking-[0.15em] text-white/25">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--background-secondary)] p-4">
+              <p className="text-[10px] uppercase tracking-[0.15em] text-[var(--subtle-foreground)]">
                 Pipeline
               </p>
-              <p className="mt-2 text-sm font-medium text-white/70">
+
+              <p className="mt-2 text-sm font-medium text-[var(--foreground-secondary)]">
                 Development
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-black/10 p-4">
-              <p className="text-[10px] uppercase tracking-[0.15em] text-white/25">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--background-secondary)] p-4">
+              <p className="text-[10px] uppercase tracking-[0.15em] text-[var(--subtle-foreground)]">
                 Current Task
               </p>
-              <p className="mt-2 truncate text-sm font-medium text-white/70">
+
+              <p className="mt-2 truncate text-sm font-medium text-[var(--foreground-secondary)]">
                 Building Internship Management System
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-black/10 p-4">
-              <p className="text-[10px] uppercase tracking-[0.15em] text-white/25">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--background-secondary)] p-4">
+              <p className="text-[10px] uppercase tracking-[0.15em] text-[var(--subtle-foreground)]">
                 Overall Progress
               </p>
-              <p className="mt-2 text-sm font-medium text-cyan-300">
+
+              <p className="mt-2 text-sm font-medium text-cyan-500 dark:text-cyan-300">
                 68% Complete
               </p>
             </div>

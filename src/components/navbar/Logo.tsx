@@ -11,7 +11,9 @@ export default function Logo({ compact = false }: LogoProps) {
       whileHover={{ scale: 1.02 }}
       className="group flex items-center gap-2.5"
     >
+      {/* Logo Icon */}
       <div className="relative flex h-9 w-9 items-center justify-center">
+        {/* Animated Glow */}
         <motion.div
           animate={{
             rotate: [0, 180, 360],
@@ -42,6 +44,7 @@ export default function Logo({ compact = false }: LogoProps) {
           "
         />
 
+        {/* Logo Container */}
         <div
           className="
             relative
@@ -52,23 +55,40 @@ export default function Logo({ compact = false }: LogoProps) {
             justify-center
             rounded-xl
             border
-            border-white/15
-            bg-[#080d1c]/90
-            shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]
+            border-[var(--border)]
+            bg-[var(--surface-solid)]
+            shadow-[inset_0_1px_0_var(--border-strong)]
             backdrop-blur-xl
+            transition-all
+            duration-300
+            group-hover:border-indigo-400/30
           "
         >
-          <Sparkles className="h-4 w-4 text-cyan-200 transition-colors duration-300 group-hover:text-white" />
+          <Sparkles
+            className="
+              h-4
+              w-4
+              text-cyan-500
+              transition-colors
+              duration-300
+              dark:text-cyan-200
+              group-hover:text-indigo-500
+              dark:group-hover:text-white
+            "
+          />
         </div>
       </div>
 
+      {/* Brand Name */}
       {!compact && (
         <span
           className="
             text-lg
             font-semibold
             tracking-tight
-            text-white
+            text-[var(--foreground)]
+            transition-colors
+            duration-300
           "
         >
           Solaraith
