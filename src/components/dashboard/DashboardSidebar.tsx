@@ -35,10 +35,10 @@ export default function DashboardSidebar() {
   className="
     fixed
     left-0
-    top-16
+    top-20
     z-40
     hidden
-    h-[calc(100vh-4rem)]
+    h-[calc(100vh-5rem)]
     w-64
     border-r
     border-[var(--border)]

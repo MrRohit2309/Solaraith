@@ -1,4 +1,5 @@
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useState, useEffect, useRef } from "react";
 import MobileDashboardMenu from "./MobileDashboardMenu";
 import ThemeToggle from "../navbar/ThemeToggle";
 import {
@@ -11,6 +12,35 @@ import {
 import { Link } from "react-router-dom";
 
 export default function DashboardHeader() {
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+
+  const profileRef = useRef<HTMLDivElement>(null);
+  const notificationRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdowns on click outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        profileRef.current &&
+        !profileRef.current.contains(event.target as Node)
+      ) {
+        setIsProfileOpen(false);
+      }
+      if (
+        notificationRef.current &&
+        !notificationRef.current.contains(event.target as Node)
+      ) {
+        setIsNotificationsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
   return (
     <motion.header
       initial={{ opacity: 0, y: -15 }}
@@ -29,7 +59,7 @@ export default function DashboardHeader() {
         backdrop-blur-2xl
       "
     >
-      <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="flex h-20 items-center justify-between gap-4 px-4 sm:px-6">
 
         {/* Left */}
         <div className="flex min-w-0 items-center gap-3">
@@ -128,127 +158,299 @@ export default function DashboardHeader() {
         </div>
 
         {/* Right */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
 
-          <ThemeToggle />
+          <div className="hidden sm:flex items-center gap-3">
+            <ThemeToggle />
 
-          {/* New Project */}
-          <Link
-            to="/dashboard/new"
-            className="
-              group
-              hidden
-              items-center
-              gap-2
-              rounded-xl
-              bg-gradient-to-r
-              from-indigo-500
-              via-purple-500
-              to-blue-500
-              px-4
-              py-2.5
-              text-xs
-              font-semibold
-              text-white
-              shadow-[0_0_25px_rgba(99,102,241,0.15)]
-              transition-all
-              duration-300
-              hover:-translate-y-0.5
-              hover:shadow-[0_0_35px_rgba(99,102,241,0.3)]
-              sm:inline-flex
-            "
-          >
-            <Plus className="h-4 w-4 transition-transform duration-300 group-hover:rotate-90" />
-            New Project
-          </Link>
-
-          {/* Notifications */}
-          <button
-            type="button"
-            aria-label="Notifications"
-            className="
-              relative
-              flex
-              h-10
-              w-10
-              items-center
-              justify-center
-              rounded-xl
-              border
-              border-[var(--border)]
-              bg-[var(--surface)]
-              text-[var(--muted-foreground)]
-              transition-all
-              duration-300
-              hover:bg-[var(--surface-hover)]
-              hover:text-[var(--foreground)]
-            "
-          >
-            <Bell className="h-4 w-4" />
-
-            <span
+            {/* New Project */}
+            <Link
+              to="/dashboard/new"
               className="
-                absolute
-                right-2
-                top-2
-                h-1.5
-                w-1.5
-                rounded-full
-                bg-cyan-400
-                shadow-[0_0_8px_rgba(34,211,238,0.8)]
-              "
-            />
-          </button>
-
-          {/* Profile */}
-          <button
-            type="button"
-            className="
-              flex
-              items-center
-              gap-2
-              rounded-xl
-              border
-              border-[var(--border)]
-              bg-[var(--surface)]
-              px-2
-              py-1.5
-              transition-all
-              duration-300
-              hover:bg-[var(--surface-hover)]
-            "
-          >
-            <div
-              className="
-                flex
-                h-7
-                w-7
+                group
+                inline-flex
                 items-center
-                justify-center
-                rounded-lg
-                bg-gradient-to-br
+                gap-2
+                rounded-xl
+                bg-gradient-to-r
                 from-indigo-500
-                to-purple-500
-                text-[10px]
-                font-bold
+                via-purple-500
+                to-blue-500
+                px-4
+                py-2.5
+                text-xs
+                font-semibold
                 text-white
+                shadow-[0_0_25px_rgba(99,102,241,0.15)]
+                transition-all
+                duration-300
+                hover:-translate-y-0.5
+                hover:shadow-[0_0_35px_rgba(99,102,241,0.3)]
               "
             >
-              R
-            </div>
+              <Plus className="h-4 w-4 transition-transform duration-300 group-hover:rotate-90" />
+              New Project
+            </Link>
+          </div>
 
-            <div className="hidden text-left lg:block">
-              <p className="text-[10px] font-semibold text-[var(--foreground)]">
-                Rohit
-              </p>
+          {/* Notifications */}
+          <div ref={notificationRef} className="relative">
+            <button
+              onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+              type="button"
+              aria-label="Notifications"
+              className="
+                relative
+                flex
+                h-[58px]
+                w-[58px]
+                items-center
+                justify-center
+                rounded-2xl
+                border
+                border-white/5
+                bg-[#0A0D22]/80
+                text-[#9AA3B5]
+                transition-all
+                duration-300
+                hover:border-indigo-500/20
+                hover:bg-[#131730]/40
+                hover:text-white
+                hover:shadow-[0_0_15px_rgba(99,102,241,0.06)]
+                cursor-pointer
+              "
+            >
+              <div className="relative">
+                <Bell className="h-5.5 w-5.5 text-[#9AA3B5]" />
+                <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#00e5ff] shadow-[0_0_8px_#00e5ff]" />
+              </div>
+            </button>
 
-              <p className="text-[9px] text-[var(--muted-foreground)]">
-                Developer
-              </p>
-            </div>
+            {/* Notifications Dropdown */}
+            <AnimatePresence>
+              {isNotificationsOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                  transition={{ duration: 0.2 }}
+                  className="
+                    absolute
+                    right-0
+                    top-[68px]
+                    w-80
+                    overflow-hidden
+                    rounded-2xl
+                    border
+                    border-indigo-500/20
+                    bg-[#0C0F22]/95
+                    p-4
+                    shadow-2xl
+                    backdrop-blur-xl
+                    z-50
+                  "
+                >
+                  <div className="border-b border-white/5 pb-2.5">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-[#9AA3B5]">
+                      Notifications
+                    </h4>
+                  </div>
+                  <div className="mt-3 space-y-3">
+                    {[
+                      {
+                        title: "Backend Agent compiled successfully",
+                        time: "2 min ago",
+                        desc: "Auth routers and models compiled with 0 issues.",
+                        type: "success",
+                      },
+                      {
+                        title: "Security scan passed",
+                        time: "8 min ago",
+                        desc: "Dependency check passed. 0 risks found.",
+                        type: "success",
+                      },
+                      {
+                        title: "Database migration applied",
+                        time: "15 min ago",
+                        desc: "Schema updated on production database replica.",
+                        type: "info",
+                      },
+                    ].map((n, i) => (
+                      <div
+                        key={i}
+                        className="text-xs border-b border-white/[0.02] pb-2 last:border-0 last:pb-0"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-white truncate max-w-[180px]">
+                            {n.title}
+                          </span>
+                          <span className="text-[9px] text-[var(--muted-foreground)] shrink-0">
+                            {n.time}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-[var(--muted-foreground)] leading-4">
+                          {n.desc}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
-            <ChevronDown className="hidden h-3.5 w-3.5 text-[var(--muted-foreground)] lg:block" />
-          </button>
+          {/* Profile */}
+          <div ref={profileRef} className="relative">
+            <button
+              onClick={() => setIsProfileOpen(!isProfileOpen)}
+              type="button"
+              className="
+                flex
+                h-[66px]
+                w-[66px]
+                sm:w-[200px]
+                items-center
+                justify-center
+                sm:justify-between
+                rounded-2xl
+                border
+                border-white/5
+                bg-[#0A0D22]/80
+                p-3
+                sm:px-3.5
+                sm:py-3
+                transition-all
+                duration-300
+                hover:border-indigo-500/20
+                hover:bg-[#131730]/40
+                hover:shadow-[0_0_15px_rgba(99,102,241,0.06)]
+                cursor-pointer
+                text-left
+              "
+            >
+              <div className="flex items-center gap-3">
+                {/* Avatar square */}
+                <div
+                  className="
+                    flex
+                    h-[42px]
+                    w-[42px]
+                    shrink-0
+                    items-center
+                    justify-center
+                    rounded-xl
+                    bg-gradient-to-br
+                    from-[#8B5CF6]
+                    to-[#A78BFA]
+                    text-base
+                    font-bold
+                    text-white
+                    shadow-[0_2px_10px_rgba(139,92,246,0.2)]
+                  "
+                >
+                  R
+                </div>
+
+                <div className="hidden sm:flex flex-col">
+                  <span className="text-sm font-semibold text-white leading-5">
+                    Rohit
+                  </span>
+                  <span className="text-[11px] text-[#9AA3B5] font-medium leading-4">
+                    Developer
+                  </span>
+                </div>
+              </div>
+
+              <ChevronDown className="hidden sm:block h-4 w-4 text-[#9AA3B5] shrink-0" />
+            </button>
+
+            {/* Profile Dropdown */}
+            <AnimatePresence>
+              {isProfileOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                  transition={{ duration: 0.2 }}
+                  className="
+                    absolute
+                    right-0
+                    top-[76px]
+                    w-[290px]
+                    overflow-hidden
+                    rounded-[20px]
+                    border
+                    border-indigo-500/15
+                    bg-[#070b18]/95
+                    p-3
+                    shadow-2xl
+                    backdrop-blur-xl
+                    z-50
+                    flex
+                    flex-col
+                    gap-1
+                  "
+                >
+                  {[
+                    { label: "Profile", href: "#profile", isActive: true },
+                    { label: "Account Settings", href: "/dashboard/settings" },
+                    { label: "Sign Out", href: "/", isDestructive: true },
+                  ].map((item) => {
+                    const isLink = item.href.startsWith("/") && !item.href.startsWith("#");
+                    const classes = `
+                      block
+                      w-full
+                      rounded-xl
+                      px-[18px]
+                      py-3.5
+                      text-left
+                      text-[13px]
+                      font-semibold
+                      transition-all
+                      duration-200
+                      cursor-pointer
+                      ${
+                        item.isDestructive
+                          ? "text-[#fb7185] hover:bg-rose-500/10"
+                          : item.isActive
+                            ? "bg-[#181C35] text-white hover:bg-[#202547]"
+                            : "text-[#9AA3B5] hover:bg-[#181C35]/60 hover:text-white"
+                      }
+                    `;
+
+                    if (isLink) {
+                      return (
+                        <Link
+                          key={item.label}
+                          to={item.href}
+                          onClick={() => setIsProfileOpen(false)}
+                          className={classes}
+                        >
+                          {item.label}
+                        </Link>
+                      );
+                    }
+
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => {
+                          setIsProfileOpen(false);
+                          if (item.href.startsWith("#")) {
+                            window.location.hash = item.href;
+                          }
+                        }}
+                        className={classes}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
     </motion.header>

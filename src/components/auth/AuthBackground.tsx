@@ -1,4 +1,15 @@
 import { motion } from "framer-motion";
+import {
+  BrainCircuit,
+  Bot,
+  Code2,
+  Database,
+  GitBranch,
+  ShieldCheck,
+  Rocket,
+  Workflow,
+  Sparkles,
+} from "lucide-react";
 
 const particles = [
   { left: "8%", top: "15%", size: "h-3 w-3 sm:h-5 sm:w-5", color: "bg-indigo-300/60", glow: "shadow-[0_0_18px_rgba(129,140,248,0.32)]", duration: 18 },
@@ -15,14 +26,38 @@ const particles = [
   { left: "94%", top: "88%", size: "h-2.5 w-2.5 sm:h-3.5 sm:w-3.5", color: "bg-indigo-300/70 blur-[1px]", glow: "shadow-[0_0_14px_rgba(129,140,248,0.4)]", duration: 17 },
 ];
 
+const floatingAgentIcons = [
+  { Icon: BrainCircuit, left: "6%", top: "22%", size: "h-5 w-5 sm:h-7 sm:w-7", delay: 0 },
+  { Icon: Bot, left: "85%", top: "12%", size: "h-6 w-6 sm:h-8 sm:w-8", delay: 1.5 },
+  { Icon: Code2, left: "75%", top: "72%", size: "h-5 w-5 sm:h-6 sm:w-6", delay: 2.8 },
+  { Icon: Database, left: "12%", top: "78%", size: "h-5 w-5 sm:h-7 sm:w-7", delay: 0.6 },
+  { Icon: GitBranch, left: "90%", top: "55%", size: "h-4 w-4 sm:h-6 sm:w-6", delay: 3.5 },
+  { Icon: ShieldCheck, left: "25%", top: "92%", size: "h-5 w-5 sm:h-6 sm:w-6", delay: 1.2 },
+  { Icon: Rocket, left: "70%", top: "6%", size: "h-4 w-4 sm:h-5 sm:w-5", delay: 2.2 },
+  { Icon: Workflow, left: "4%", top: "52%", size: "h-5 w-5 sm:h-7 sm:w-7", delay: 4 },
+  { Icon: Sparkles, left: "55%", top: "88%", size: "h-4 w-4 sm:h-5 sm:w-5", delay: 1.8 },
+];
+
 export default function AuthBackground() {
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 overflow-hidden"
     >
+      {/* HD Background Image */}
+      <img
+        src="/images/auth-background.jpg"
+        alt=""
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+
+      {/* Dark Overlay — ensures text readability */}
+      <div className="absolute inset-0 bg-[var(--background)]/85 dark:bg-[var(--background)]/80" />
+
+      {/* Radial center glow */}
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(99,102,241,0.08),transparent_48%)]" />
 
+      {/* Left Aurora */}
       <motion.div
         initial={{ opacity: 0.08 }}
         animate={{
@@ -33,6 +68,7 @@ export default function AuthBackground() {
         className="absolute -left-32 top-[12%] h-[360px] w-[360px] rounded-full bg-indigo-500/[0.08] blur-[120px] sm:h-[480px] sm:w-[480px]"
       />
 
+      {/* Right Aurora */}
       <motion.div
         initial={{ opacity: 0.06 }}
         animate={{
@@ -43,8 +79,10 @@ export default function AuthBackground() {
         className="absolute -right-32 bottom-[8%] h-[340px] w-[340px] rounded-full bg-purple-500/[0.07] blur-[120px] sm:h-[460px] sm:w-[460px]"
       />
 
+      {/* Grid Pattern */}
       <div className="absolute inset-0 opacity-[0.025] dark:opacity-[0.035] [background-image:linear-gradient(rgba(15,23,42,0.35)_1px,transparent_1px),linear-gradient(90deg,rgba(15,23,42,0.35)_1px,transparent_1px)] dark:[background-image:linear-gradient(rgba(255,255,255,0.8)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.8)_1px,transparent_1px)] [background-size:64px_64px]" />
 
+      {/* Floating Bubble Particles */}
       {particles.map((particle, index) => (
         <motion.span
           key={index}
@@ -64,6 +102,28 @@ export default function AuthBackground() {
           className={`absolute rounded-full ${particle.size} ${particle.color} ${particle.glow}`}
           style={{ left: particle.left, top: particle.top }}
         />
+      ))}
+
+      {/* Floating AI-Agent Icons */}
+      {floatingAgentIcons.map(({ Icon, left, top, size, delay }, index) => (
+        <motion.div
+          key={`agent-icon-${index}`}
+          animate={{
+            opacity: [0.08, 0.18, 0.1, 0.15, 0.08],
+            y: [0, -15, 8, -10, 0],
+            rotate: [0, 4, -3, 5, 0],
+          }}
+          transition={{
+            duration: 16 + index * 1.5,
+            delay,
+            repeat: Infinity,
+            ease: "easeInOut",
+          }}
+          className={`absolute ${size} text-indigo-300/50 dark:text-cyan-300/30 will-change-transform`}
+          style={{ left, top }}
+        >
+          <Icon className="h-full w-full" />
+        </motion.div>
       ))}
     </div>
   );

@@ -1,4 +1,6 @@
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useEffect } from "react";
+import { useDashboardStore } from "../../store/dashboardStore";
 import {
   Activity,
   ArrowRight,
@@ -13,82 +15,97 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-const project = {
-  name: "AI Learning Platform",
-  description:
-    "AI-powered personalized learning application with intelligent recommendations.",
-  status: "Building",
-  progress: 68,
-  created: "Today",
-};
-
-const pipeline = [
-  {
-    name: "Requirements",
-    description: "Project requirements analyzed",
-    icon: CheckCircle2,
-    status: "Completed",
-  },
-  {
-    name: "Architecture",
-    description: "System architecture generated",
-    icon: GitBranch,
-    status: "Completed",
-  },
-  {
-    name: "Backend",
-    description: "REST APIs being generated",
-    icon: Code2,
-    status: "Running",
-  },
-  {
-    name: "Database",
-    description: "Database schema being designed",
-    icon: Database,
-    status: "Running",
-  },
-  {
-    name: "Testing",
-    description: "Automated tests will run next",
-    icon: TestTube2,
-    status: "Queued",
-  },
-  {
-    name: "Security",
-    description: "Security validation pending",
-    icon: ShieldCheck,
-    status: "Queued",
-  },
-  {
-    name: "Deployment",
-    description: "Production deployment pending",
-    icon: Rocket,
-    status: "Queued",
-  },
-];
-
-const activity = [
-  {
-    text: "Backend Agent generated authentication endpoints",
-    time: "2 min ago",
-  },
-  {
-    text: "Database Agent created initial schema",
-    time: "5 min ago",
-  },
-  {
-    text: "Architecture Agent completed system design",
-    time: "8 min ago",
-  },
-  {
-    text: "Requirement Agent analyzed project requirements",
-    time: "12 min ago",
-  },
-];
-
 export default function ProjectOverview() {
+  const stats = useDashboardStore((state) => state.stats);
+  const project = useDashboardStore((state) => state.projects[0]); // AI Learning Platform
+  const agents = useDashboardStore((state) => state.agents);
+  const activities = useDashboardStore((state) => state.activities);
+
+  // Subscribe to simulation loop
+  useEffect(() => {
+    const unsubscribe = useDashboardStore.getState().startSimulation();
+    return () => unsubscribe();
+  }, []);
+
+  const getPipelineStatus = (agentId: string) => {
+    const agent = agents.find((a) => a.id === agentId);
+    if (!agent) return "Queued";
+    if (
+      agent.status === "Completed" ||
+      agent.status === "Passed" ||
+      agent.status === "Deployed"
+    ) {
+      return "Completed";
+    }
+    if (agent.status === "Waiting") {
+      return "Queued";
+    }
+    return "Running";
+  };
+
+  const getPipelineDescription = (agentId: string, defaultDesc: string) => {
+    const agent = agents.find((a) => a.id === agentId);
+    if (!agent) return defaultDesc;
+    if (
+      agent.status === "Completed" ||
+      agent.status === "Passed" ||
+      agent.status === "Deployed"
+    ) {
+      return `${agent.name} completed successfully`;
+    }
+    if (agent.status === "Waiting") {
+      return defaultDesc;
+    }
+    return agent.currentTask; // Show active task details
+  };
+
+  const pipeline = [
+    {
+      name: "Requirements",
+      description: "Project requirements analyzed",
+      icon: CheckCircle2,
+      status: "Completed",
+    },
+    {
+      name: "Architecture",
+      description: getPipelineDescription("architecture", "System architecture generated"),
+      icon: GitBranch,
+      status: getPipelineStatus("architecture"),
+    },
+    {
+      name: "Database",
+      description: getPipelineDescription("database", "Database schema being designed"),
+      icon: Database,
+      status: getPipelineStatus("database"),
+    },
+    {
+      name: "Backend",
+      description: getPipelineDescription("backend", "REST APIs generation in progress"),
+      icon: Code2,
+      status: getPipelineStatus("backend"),
+    },
+    {
+      name: "Testing",
+      description: getPipelineDescription("testing", "Automated integration testing"),
+      icon: TestTube2,
+      status: getPipelineStatus("testing"),
+    },
+    {
+      name: "Security",
+      description: getPipelineDescription("security", "Security scanning and audit checks"),
+      icon: ShieldCheck,
+      status: getPipelineStatus("security"),
+    },
+    {
+      name: "Deployment",
+      description: getPipelineDescription("deployment", "Production environment deployment"),
+      icon: Rocket,
+      status: getPipelineStatus("deployment"),
+    },
+  ];
+
   return (
-    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] pb-12">
       <div className="relative mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:py-10">
 
         {/* Header */}
@@ -132,7 +149,7 @@ export default function ProjectOverview() {
               Project Overview
             </div>
 
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl text-white">
               {project.name}
             </h1>
 
@@ -191,17 +208,17 @@ export default function ProjectOverview() {
 
           <StatCard
             icon={Clock3}
-            label="Created"
-            value={project.created}
-            detail="Project timeline"
+            label="Build Time"
+            value={stats.buildTime}
+            detail="Current iteration average"
             delay={0.15}
           />
 
           <StatCard
             icon={Rocket}
             label="Deployment"
-            value="Pending"
-            detail="After validation"
+            value={project.progress === 100 ? "Active" : "Pending"}
+            detail={project.progress === 100 ? "Live on cluster" : "Awaiting validation"}
             delay={0.2}
           />
         </div>
@@ -231,7 +248,7 @@ export default function ProjectOverview() {
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-base font-semibold">
+                <h2 className="text-base font-semibold text-white">
                   Engineering Pipeline
                 </h2>
 
@@ -261,11 +278,9 @@ export default function ProjectOverview() {
             <div className="mt-6">
               <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-hover)]">
                 <motion.div
-                  initial={{ width: 0 }}
                   animate={{ width: `${project.progress}%` }}
                   transition={{
-                    duration: 1,
-                    delay: 0.4,
+                    duration: 0.5,
                     ease: "easeOut",
                   }}
                   className="
@@ -341,18 +356,18 @@ export default function ProjectOverview() {
                           completed
                             ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-500"
                             : running
-                              ? "border-indigo-400/20 bg-indigo-400/10 text-indigo-500"
+                              ? "border-indigo-400/20 bg-indigo-400/10 text-indigo-500 ring-1 ring-indigo-500/25"
                               : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)]"
                         }
                       `}
                     >
-                      <Icon className="h-5 w-5" />
+                      <Icon className={`h-5 w-5 ${running ? 'animate-pulse' : ''}`} />
                     </div>
 
                     {/* Content */}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-semibold">
+                        <h3 className="text-sm font-semibold text-white">
                           {item.name}
                         </h3>
 
@@ -433,7 +448,7 @@ export default function ProjectOverview() {
               </div>
 
               <div>
-                <h2 className="text-sm font-semibold">
+                <h2 className="text-sm font-semibold text-white">
                   Recent Activity
                 </h2>
 
@@ -445,78 +460,90 @@ export default function ProjectOverview() {
 
             {/* Activity List */}
             <div className="mt-6 space-y-5">
-              {activity.map((item, index) => (
-                <div
-                  key={`${item.time}-${index}`}
-                  className="relative flex gap-3"
-                >
-                  {index !== activity.length - 1 && (
+              <AnimatePresence initial={false}>
+                {activities.slice(0, 5).map((item, index) => (
+                  <motion.div
+                    key={`${item.text}-${item.timestamp.getTime()}`}
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, scale: 0.95 }}
+                    transition={{ duration: 0.3 }}
+                    className="relative flex gap-3"
+                  >
+                    {index !== Math.min(activities.length, 5) - 1 && (
+                      <div
+                        className="
+                          absolute
+                          left-[7px]
+                          top-4
+                          h-[calc(100%+8px)]
+                          w-px
+                          bg-[var(--border)]
+                        "
+                      />
+                    )}
+
                     <div
                       className="
-                        absolute
-                        left-[7px]
-                        top-4
-                        h-full
-                        w-px
-                        bg-[var(--border)]
+                        relative
+                        z-10
+                        mt-1
+                        h-3.5
+                        w-3.5
+                        shrink-0
+                        rounded-full
+                        border-2
+                        border-cyan-400/30
+                        bg-[var(--background)]
                       "
-                    />
-                  )}
+                    >
+                      {index === 0 && (
+                        <span className="absolute inset-0 animate-ping rounded-full bg-cyan-400/30" />
+                      )}
+                    </div>
 
-                  <div
-                    className="
-                      relative
-                      z-10
-                      mt-1
-                      h-3.5
-                      w-3.5
-                      shrink-0
-                      rounded-full
-                      border-2
-                      border-cyan-400/30
-                      bg-[var(--background)]
-                    "
-                  >
-                    {index === 0 && (
-                      <span className="absolute inset-0 animate-ping rounded-full bg-cyan-400/30" />
-                    )}
-                  </div>
+                    <div className="min-w-0">
+                      <p className="text-xs leading-5 text-[var(--foreground-secondary)] font-medium">
+                        {item.text}
+                      </p>
 
-                  <div className="min-w-0">
-                    <p className="text-xs leading-5 text-[var(--foreground-secondary)]">
-                      {item.text}
-                    </p>
-
-                    <p className="mt-1 text-[9px] text-[var(--subtle-foreground)]">
-                      {item.time}
-                    </p>
-                  </div>
-                </div>
-              ))}
+                      <p className="mt-1 text-[9px] text-[var(--subtle-foreground)]">
+                        {item.time}
+                      </p>
+                    </div>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
             </div>
 
             {/* Project Health */}
             <div
-              className="
+              className={`
                 mt-7
                 rounded-2xl
                 border
-                border-emerald-400/15
-                bg-emerald-400/[0.04]
                 p-4
-              "
+                transition-all
+                duration-500
+                ${
+                  project.status === "Completed"
+                    ? "border-emerald-400/15 bg-emerald-400/[0.04]"
+                    : "border-indigo-400/15 bg-indigo-400/[0.04]"
+                }
+              `}
             >
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                <CheckCircle2 className={`h-4 w-4 ${project.status === "Completed" ? "text-emerald-500" : "text-indigo-400 animate-pulse"}`} />
 
-                <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-emerald-500">
-                  Project Healthy
+                <p className={`text-[10px] font-semibold uppercase tracking-[0.13em] ${project.status === "Completed" ? "text-emerald-500" : "text-indigo-400"}`}>
+                  {project.status === "Completed" ? "Build Finalized" : "Project Healthy"}
                 </p>
               </div>
 
               <p className="mt-2 text-[10px] leading-5 text-[var(--muted-foreground)]">
-                No blocking issues detected in the current engineering
-                pipeline.
+                {project.status === "Completed"
+                  ? "All deployment steps succeeded. Current build is active and live."
+                  : "No blocking issues detected. AI team coordinating normal workflow iterations."}
               </p>
             </div>
 
@@ -603,9 +630,15 @@ function StatCard({
         <Icon className="h-4 w-4" />
       </div>
 
-      <p className="mt-5 text-xl font-semibold tracking-tight">
+      <motion.p
+        key={value}
+        initial={{ opacity: 0.6, y: -2 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="mt-5 text-xl font-semibold tracking-tight text-white"
+      >
         {value}
-      </p>
+      </motion.p>
 
       <p className="mt-1 text-xs font-medium text-[var(--foreground-secondary)]">
         {label}

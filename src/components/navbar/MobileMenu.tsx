@@ -4,11 +4,10 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState } from "react";
 
 const links = [
-  { label: "Features", href: "#features" },
-  { label: "AI Agents", href: "#agents" },
   { label: "Workflow", href: "#workflow" },
-  { label: "Pricing", href: "#pricing" },
-  { label: "About", href: "/about" },
+  { label: "Agents", href: "#agents" },
+  { label: "Features", href: "#features" },
+  { label: "About", href: "#about" },
   { label: "Documentation", href: "/documentation" },
 ];
 

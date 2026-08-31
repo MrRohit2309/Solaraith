@@ -1,3 +1,9 @@
+import FeaturesSection from "../components/features/FeaturesSection";
+
 export default function Features() {
-  return <h1>Features</h1>;
+  return (
+    <div className="min-h-screen bg-[#03050B]">
+      <FeaturesSection />
+    </div>
+  );
 }

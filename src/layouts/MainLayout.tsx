@@ -3,9 +3,11 @@ import { Outlet, useLocation } from "react-router-dom";
 
 import { Navbar } from "../components/navbar";
 import AnimatedBackground from "../components/effects/AnimatedBackground";
+import { AudioProvider, useIntroAudio } from "../hooks/useIntroAudio";
 
-export default function MainLayout() {
+function MainLayoutContent() {
   const location = useLocation();
+  useIntroAudio(); // Initialize intro audio once for the entire website
 
   const isDashboard =
     location.pathname.startsWith("/dashboard") || location.pathname === "/login";
@@ -35,5 +37,13 @@ export default function MainLayout() {
       </main>
 
     </div>
+  );
+}
+
+export default function MainLayout() {
+  return (
+    <AudioProvider>
+      <MainLayoutContent />
+    </AudioProvider>
   );
 }

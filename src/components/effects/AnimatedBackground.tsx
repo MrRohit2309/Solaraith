@@ -1,4 +1,25 @@
 import { motion } from "framer-motion";
+import {
+  BrainCircuit,
+  Code2,
+  Database,
+  GitBranch,
+  ShieldCheck,
+  Rocket,
+  Sparkles,
+  Workflow,
+} from "lucide-react";
+
+const floatingIcons = [
+  { Icon: BrainCircuit, left: "7%", top: "12%", size: "h-7 w-7", delay: 0 },
+  { Icon: Code2, left: "88%", top: "18%", size: "h-6 w-6", delay: 1.2 },
+  { Icon: Database, left: "15%", top: "72%", size: "h-8 w-8", delay: 2.4 },
+  { Icon: GitBranch, left: "78%", top: "65%", size: "h-6 w-6", delay: 0.8 },
+  { Icon: ShieldCheck, left: "52%", top: "85%", size: "h-7 w-7", delay: 1.8 },
+  { Icon: Rocket, left: "92%", top: "48%", size: "h-6 w-6", delay: 3 },
+  { Icon: Sparkles, left: "35%", top: "8%", size: "h-5 w-5", delay: 2 },
+  { Icon: Workflow, left: "65%", top: "90%", size: "h-6 w-6", delay: 0.5 },
+];
 
 export default function AnimatedBackground() {
   return (
@@ -111,6 +132,29 @@ export default function AnimatedBackground() {
           [background-size:64px_64px]
         "
       />
+
+      {/* Floating AI-Agent Symbols */}
+      {floatingIcons.map(({ Icon, left, top, size, delay }, index) => (
+        <motion.div
+          key={index}
+          initial={{ opacity: 0 }}
+          animate={{
+            opacity: [0.04, 0.08, 0.05, 0.07, 0.04],
+            y: [0, -12, 6, -8, 0],
+            rotate: [0, 3, -2, 4, 0],
+          }}
+          transition={{
+            duration: 14 + index * 2,
+            delay,
+            repeat: Infinity,
+            ease: "easeInOut",
+          }}
+          className={`absolute ${size} text-indigo-400/60 dark:text-cyan-300/40 will-change-transform`}
+          style={{ left, top }}
+        >
+          <Icon className="h-full w-full" />
+        </motion.div>
+      ))}
 
       {/* Vignette */}
       <div

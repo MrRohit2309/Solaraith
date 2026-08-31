@@ -214,7 +214,7 @@ export default function FinalCTA() {
                   hover:shadow-[0_0_50px_rgba(99,102,241,0.4)]
                 "
               >
-                Start Building
+                Launch Solaraith
 
                 <ArrowRight
                   className="
@@ -227,16 +227,9 @@ export default function FinalCTA() {
                 />
               </Link>
 
-              {/* Explore Solaraith */}
+              {/* Explore the Platform */}
               <Link
                 to="/features"
-                onClick={(event) => {
-                  event.preventDefault();
-                  document.getElementById("agents")?.scrollIntoView({
-                    behavior: "smooth",
-                    block: "start",
-                  });
-                }}
                 className="
                   inline-flex
                   items-center
@@ -259,7 +252,7 @@ export default function FinalCTA() {
                   hover:text-[var(--foreground)]
                 "
               >
-                Explore Solaraith
+                Explore the Platform
               </Link>
             </div>
           </div>

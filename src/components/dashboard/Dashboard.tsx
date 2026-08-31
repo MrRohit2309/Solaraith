@@ -1,4 +1,6 @@
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useEffect } from "react";
+import { useDashboardStore } from "../../store/dashboardStore";
 
 import {
   Activity,
@@ -9,7 +11,6 @@ import {
   Code2,
   Database,
   FolderKanban,
-  GitBranch,
   Plus,
   Rocket,
   ShieldCheck,
@@ -20,89 +21,31 @@ import {
 
 import { Link } from "react-router-dom";
 
-const projects = [
-  {
-    name: "AI Learning Platform",
-    description: "AI-powered personalized learning application",
-    status: "Building",
-    progress: 72,
-    updated: "2 min ago",
-  },
-  {
-    name: "Task Management SaaS",
-    description: "Collaborative task management platform",
-    status: "Completed",
-    progress: 100,
-    updated: "18 min ago",
-  },
-  {
-    name: "E-Commerce Platform",
-    description: "Full-stack online shopping application",
-    status: "Testing",
-    progress: 86,
-    updated: "34 min ago",
-  },
-];
-
-const agents = [
-  {
-    name: "Architecture",
-    icon: BrainCircuit,
-    status: "Active",
-  },
-  {
-    name: "Backend",
-    icon: Code2,
-    status: "Generating",
-  },
-  {
-    name: "Database",
-    icon: Database,
-    status: "Designing",
-  },
-  {
-    name: "Testing",
-    icon: TestTube2,
-    status: "Waiting",
-  },
-  {
-    name: "Security",
-    icon: ShieldCheck,
-    status: "Scanning",
-  },
-  {
-    name: "Deployment",
-    icon: Rocket,
-    status: "Ready",
-  },
-];
-
-const activities = [
-  {
-    text: "Architecture Agent generated system blueprint",
-    time: "2 min ago",
-    icon: GitBranch,
-  },
-  {
-    text: "Backend Agent generated authentication APIs",
-    time: "5 min ago",
-    icon: Code2,
-  },
-  {
-    text: "Database Agent created PostgreSQL schema",
-    time: "8 min ago",
-    icon: Database,
-  },
-  {
-    text: "Security Agent completed vulnerability scan",
-    time: "12 min ago",
-    icon: ShieldCheck,
-  },
-];
+const AGENT_ICONS: Record<string, typeof BrainCircuit> = {
+  architecture: BrainCircuit,
+  backend: Code2,
+  database: Database,
+  testing: TestTube2,
+  security: ShieldCheck,
+  deployment: Rocket
+};
 
 export default function Dashboard() {
+  const stats = useDashboardStore((state) => state.stats);
+  const projects = useDashboardStore((state) => state.projects);
+  const agents = useDashboardStore((state) => state.agents);
+  const activities = useDashboardStore((state) => state.activities);
+  const selectedAgent = useDashboardStore((state) => state.selectedAgent);
+  const selectAgent = useDashboardStore((state) => state.selectAgent);
+
+  // Subscribe to simulation loop
+  useEffect(() => {
+    const unsubscribe = useDashboardStore.getState().startSimulation();
+    return () => unsubscribe();
+  }, []);
+
   return (
-    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+    <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] pb-12">
       <div className="relative min-w-0 flex-1 overflow-hidden">
           {/* Ambient Glow */}
           <div
@@ -162,7 +105,7 @@ export default function Dashboard() {
                   AI Engineering Workspace
                 </div>
 
-                <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl text-white">
                   Welcome back.
                 </h1>
 
@@ -207,7 +150,7 @@ export default function Dashboard() {
               <StatCard
                 icon={FolderKanban}
                 label="Total Projects"
-                value="12"
+                value={stats.totalProjects}
                 detail="+3 this month"
                 delay={0.05}
               />
@@ -215,15 +158,15 @@ export default function Dashboard() {
               <StatCard
                 icon={Activity}
                 label="Active Agents"
-                value="7"
-                detail="Currently working"
+                value={stats.activeAgentsCount}
+                detail={stats.activeAgentsCount > 0 ? "Currently working" : "Idle"}
                 delay={0.1}
               />
 
               <StatCard
                 icon={CheckCircle2}
-                label="Completed"
-                value="8"
+                label="Completed Tasks"
+                value={stats.completedTasks}
                 detail="Production ready"
                 delay={0.15}
               />
@@ -231,8 +174,8 @@ export default function Dashboard() {
               <StatCard
                 icon={Clock3}
                 label="Build Time"
-                value="14m"
-                detail="Average project"
+                value={stats.buildTime}
+                detail={`Success rate: ${stats.successRate}`}
                 delay={0.2}
               />
             </div>
@@ -269,7 +212,7 @@ export default function Dashboard() {
               >
                 <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="text-base font-semibold">
+                    <h2 className="text-base font-semibold text-white">
                       Recent Projects
                     </h2>
 
@@ -318,6 +261,7 @@ export default function Dashboard() {
                         duration-300
                         hover:-translate-y-0.5
                         hover:border-indigo-400/20
+                        hover:shadow-[0_4px_25px_rgba(99,102,241,0.06)]
                       "
                     >
                       <div
@@ -350,7 +294,7 @@ export default function Dashboard() {
                           </div>
 
                           <div className="min-w-0">
-                            <h3 className="truncate text-sm font-semibold">
+                            <h3 className="truncate text-sm font-semibold text-white">
                               {project.name}
                             </h3>
 
@@ -360,7 +304,7 @@ export default function Dashboard() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 self-start sm:self-auto">
                           <StatusBadge status={project.status} />
 
                           <span className="hidden text-[10px] text-[var(--subtle-foreground)] sm:block">
@@ -368,6 +312,19 @@ export default function Dashboard() {
                           </span>
                         </div>
                       </div>
+
+                      {/* Active Agent Log */}
+                      {project.status !== "Completed" && (
+                        <div className="mt-3 rounded-xl bg-black/20 p-2.5 text-xs border border-white/[0.02]">
+                          <div className="flex items-center gap-2 text-[10px] font-semibold text-indigo-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-pulse" />
+                            Active Agent: {project.currentAgent}
+                          </div>
+                          <p className="mt-1 text-[11px] text-[var(--muted-foreground)] truncate">
+                            {project.lastActivity}
+                          </p>
+                        </div>
+                      )}
 
                       <div className="mt-4">
                         <div className="mb-2 flex items-center justify-between">
@@ -380,15 +337,14 @@ export default function Dashboard() {
                           </span>
                         </div>
 
-                        <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-hover)]">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface)]">
                           <motion.div
-                            initial={{ width: 0 }}
                             animate={{
                               width: `${project.progress}%`,
                             }}
                             transition={{
-                              duration: 0.9,
-                              delay: 0.35 + index * 0.1,
+                              duration: 0.5,
+                              ease: "easeOut",
                             }}
                             className="
                               h-full
@@ -401,11 +357,38 @@ export default function Dashboard() {
                           />
                         </div>
                       </div>
+
+                      <div className="mt-4 flex justify-end">
+                        <Link
+                          to="/dashboard/project"
+                          className="
+                            inline-flex
+                            items-center
+                            gap-1.5
+                            rounded-xl
+                            border
+                            border-white/5
+                            bg-white/[0.02]
+                            px-3
+                            py-1.5
+                            text-[11px]
+                            font-semibold
+                            text-[var(--foreground-secondary)]
+                            transition-all
+                            hover:border-indigo-400/20
+                            hover:bg-indigo-400/5
+                            hover:text-indigo-400
+                          "
+                        >
+                          Open Project
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      </div>
                     </motion.article>
                   ))}
                 </div>
 
-                {/* Project Overview */}
+                {/* Project Overview Link */}
                 <Link
                   to="/dashboard/project"
                   className="
@@ -458,7 +441,7 @@ export default function Dashboard() {
               >
                 <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="text-base font-semibold">
+                    <h2 className="text-base font-semibold text-white">
                       AI Engineering Team
                     </h2>
 
@@ -474,14 +457,17 @@ export default function Dashboard() {
                 </div>
 
                 <div className="mt-5 space-y-2">
-                  {agents.map((agent, index) => {
-                    const Icon = agent.icon;
+                  {agents.map((agent) => {
+                    const Icon = AGENT_ICONS[agent.id] || BrainCircuit;
+                    const isActive = agent.status !== "Waiting" && agent.status !== "Completed" && agent.status !== "Passed" && agent.status !== "Deployed";
 
                     return (
-                      <div
+                      <button
                         key={agent.name}
+                        onClick={() => selectAgent(agent)}
                         className="
                           flex
+                          w-full
                           items-center
                           justify-between
                           rounded-xl
@@ -490,14 +476,18 @@ export default function Dashboard() {
                           bg-[var(--surface-hover)]
                           px-3
                           py-3
+                          text-left
                           transition-all
                           duration-300
-                          hover:border-[var(--border)]
+                          hover:border-indigo-400/20
+                          hover:bg-[#131730]/40
+                          hover:shadow-[0_0_15px_rgba(99,102,241,0.06)]
+                          cursor-pointer
                         "
                       >
                         <div className="flex items-center gap-3">
                           <div
-                            className="
+                            className={`
                               flex
                               h-8
                               w-8
@@ -506,12 +496,13 @@ export default function Dashboard() {
                               rounded-lg
                               bg-indigo-500/10
                               text-indigo-500
-                            "
+                              ${isActive ? "ring-1 ring-indigo-500/30" : ""}
+                            `}
                           >
                             <Icon className="h-3.5 w-3.5" />
                           </div>
 
-                          <span className="text-xs font-medium">
+                          <span className="text-xs font-medium text-white">
                             {agent.name}
                           </span>
                         </div>
@@ -523,9 +514,11 @@ export default function Dashboard() {
                               w-1.5
                               rounded-full
                               ${
-                                index === 3 || index === 5
-                                  ? "bg-slate-400"
-                                  : "animate-pulse bg-emerald-400"
+                                agent.status === "Waiting"
+                                  ? "bg-slate-500"
+                                  : agent.status === "Completed" || agent.status === "Passed" || agent.status === "Deployed"
+                                    ? "bg-emerald-400"
+                                    : "animate-pulse bg-indigo-400"
                               }
                             `}
                           />
@@ -534,7 +527,7 @@ export default function Dashboard() {
                             {agent.status}
                           </span>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -608,7 +601,7 @@ export default function Dashboard() {
                 </div>
 
                 <div>
-                  <h2 className="text-sm font-semibold">
+                  <h2 className="text-sm font-semibold text-white">
                     Recent Activity
                   </h2>
 
@@ -619,51 +612,60 @@ export default function Dashboard() {
               </div>
 
               <div className="mt-5 grid gap-3 md:grid-cols-2">
-                {activities.map((activity, index) => {
-                  const Icon = activity.icon;
+                <AnimatePresence initial={false}>
+                  {activities.slice(0, 4).map((activity) => {
+                    const Icon = activity.agentId ? (AGENT_ICONS[activity.agentId] || Activity) : Activity;
 
-                  return (
-                    <div
-                      key={`${activity.text}-${index}`}
-                      className="
-                        flex
-                        items-center
-                        gap-3
-                        rounded-2xl
-                        border
-                        border-[var(--border)]
-                        bg-[var(--surface-hover)]
-                        p-4
-                      "
-                    >
-                      <div
+                    return (
+                      <motion.div
+                        key={`${activity.text}-${activity.timestamp.getTime()}`}
+                        initial={{ opacity: 0, y: -15, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.95 }}
+                        transition={{ duration: 0.35, ease: "easeOut" }}
                         className="
                           flex
-                          h-9
-                          w-9
-                          shrink-0
                           items-center
-                          justify-center
-                          rounded-xl
-                          bg-indigo-500/10
-                          text-indigo-500
+                          gap-3
+                          rounded-2xl
+                          border
+                          border-[var(--border)]
+                          bg-[var(--surface-hover)]
+                          p-4
+                          hover:border-indigo-400/20
+                          transition-all
+                          duration-300
                         "
                       >
-                        <Icon className="h-4 w-4" />
-                      </div>
+                        <div
+                          className="
+                            flex
+                            h-9
+                            w-9
+                            shrink-0
+                            items-center
+                            justify-center
+                            rounded-xl
+                            bg-indigo-500/10
+                            text-indigo-500
+                          "
+                        >
+                          <Icon className="h-4 w-4" />
+                        </div>
 
-                      <div className="min-w-0">
-                        <p className="text-xs leading-5 text-[var(--foreground-secondary)]">
-                          {activity.text}
-                        </p>
+                        <div className="min-w-0">
+                          <p className="text-xs leading-5 text-[var(--foreground-secondary)] font-medium">
+                            {activity.text}
+                          </p>
 
-                        <p className="mt-1 text-[9px] text-[var(--subtle-foreground)]">
-                          {activity.time}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
+                          <p className="mt-1 text-[9px] text-[var(--subtle-foreground)]">
+                            {activity.time}
+                          </p>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
               </div>
             </motion.section>
 
@@ -723,7 +725,7 @@ export default function Dashboard() {
                     </span>
                   </div>
 
-                  <h2 className="mt-2 text-lg font-semibold">
+                  <h2 className="mt-2 text-lg font-semibold text-white">
                     Have a new software idea?
                   </h2>
 
@@ -760,6 +762,178 @@ export default function Dashboard() {
             </motion.div>
           </div>
       </div>
+
+      {/* Agent Detail Modal */}
+      <AnimatePresence>
+        {selectedAgent && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => selectAgent(null)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            />
+
+            {/* Modal Content */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 15 }}
+              transition={{ duration: 0.3 }}
+              className="
+                relative
+                w-full
+                max-w-md
+                overflow-hidden
+                rounded-3xl
+                border
+                border-indigo-500/20
+                bg-[#0C0F22]/95
+                p-6
+                shadow-[0_20px_60px_rgba(99,102,241,0.25)]
+                backdrop-blur-2xl
+                z-10
+              "
+            >
+              {/* Header */}
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-500 border border-indigo-500/10">
+                    {(() => {
+                      const Icon = AGENT_ICONS[selectedAgent.id] || BrainCircuit;
+                      return <Icon className="h-5 w-5" />;
+                    })()}
+                  </div>
+                  <div>
+                    <h3 className="text-base font-semibold text-white">
+                      {selectedAgent.name}
+                    </h3>
+                    <p className="text-[11px] text-[var(--muted-foreground)]">
+                      {selectedAgent.description}
+                    </p>
+                  </div>
+                </div>
+                
+                {/* Status indicator */}
+                <span className="
+                  inline-flex
+                  items-center
+                  gap-1.5
+                  rounded-full
+                  border
+                  border-indigo-400/20
+                  bg-indigo-400/10
+                  px-2.5
+                  py-1
+                  text-[9px]
+                  font-semibold
+                  text-indigo-400
+                ">
+                  <span className={`h-1.5 w-1.5 rounded-full bg-indigo-400 ${selectedAgent.status !== 'Waiting' && selectedAgent.status !== 'Completed' && selectedAgent.status !== 'Passed' && selectedAgent.status !== 'Deployed' ? 'animate-pulse' : ''}`} />
+                  {selectedAgent.status}
+                </span>
+              </div>
+
+              {/* Details body */}
+              <div className="mt-5 space-y-4">
+                <div>
+                  <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
+                    Current Task
+                  </span>
+                  <p className="mt-1 text-xs text-white leading-5">
+                    {selectedAgent.currentTask}
+                  </p>
+                </div>
+
+                {selectedAgent.status !== "Waiting" && selectedAgent.status !== "Completed" && selectedAgent.status !== "Passed" && selectedAgent.status !== "Deployed" && (
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
+                        Task Progress
+                      </span>
+                      <span className="text-[10px] text-white">
+                        {selectedAgent.progress}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.05]">
+                      <div 
+                        className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400" 
+                        style={{ width: `${selectedAgent.progress}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
+                    Last Action
+                  </span>
+                  <p className="mt-1 text-xs text-[var(--foreground-secondary)] leading-5">
+                    {selectedAgent.lastAction}
+                  </p>
+                </div>
+
+                {selectedAgent.filesAffected.length > 0 && (
+                  <div>
+                    <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
+                      Files / Components Affected
+                    </span>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {selectedAgent.filesAffected.map((file) => (
+                        <span 
+                          key={file} 
+                          className="rounded bg-black/30 px-2 py-0.5 font-mono text-[9px] text-cyan-400 border border-white/[0.02]"
+                        >
+                          {file}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selectedAgent.recentActivity.length > 0 && (
+                  <div>
+                    <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
+                      Recent Activity Log
+                    </span>
+                    <ul className="mt-2 space-y-1.5">
+                      {selectedAgent.recentActivity.map((act, i) => (
+                        <li key={i} className="text-[11px] text-[var(--muted-foreground)] flex items-start gap-1.5">
+                          <span className="mt-1.5 h-1 w-1 rounded-full bg-indigo-500/50" />
+                          <span>{act}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              {/* Close button */}
+              <div className="mt-6 flex justify-end">
+                <button
+                  onClick={() => selectAgent(null)}
+                  className="
+                    rounded-xl
+                    bg-indigo-500
+                    px-4
+                    py-2
+                    text-xs
+                    font-semibold
+                    text-white
+                    hover:bg-indigo-600
+                    transition-all
+                    cursor-pointer
+                  "
+                >
+                  Close Panel
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }
@@ -773,7 +947,7 @@ function StatCard({
 }: {
   icon: typeof FolderKanban;
   label: string;
-  value: string;
+  value: string | number;
   detail: string;
   delay: number;
 }) {
@@ -793,6 +967,9 @@ function StatCard({
         p-5
         shadow-[0_12px_45px_var(--shadow)]
         backdrop-blur-xl
+        hover:border-indigo-400/20
+        transition-all
+        duration-300
       "
     >
       <div className="flex items-center justify-between">
@@ -811,14 +988,21 @@ function StatCard({
           <Icon className="h-4 w-4" />
         </div>
 
-        <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
+        <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)] flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
           Live
         </span>
       </div>
 
-      <p className="mt-5 text-2xl font-semibold tracking-tight">
+      <motion.p
+        key={value}
+        initial={{ opacity: 0.6, y: -2 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="mt-5 text-2xl font-semibold tracking-tight text-white"
+      >
         {value}
-      </p>
+      </motion.p>
 
       <p className="mt-1 text-xs font-medium text-[var(--foreground-secondary)]">
         {label}

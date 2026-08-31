@@ -5,27 +5,24 @@ import { ArrowUpRight } from "lucide-react";
 import Logo from "./Logo";
 import MobileMenu from "./MobileMenu";
 import ThemeToggle from "./ThemeToggle";
+import { useEffect, useState } from "react";
 
 const navItems = [
-  {
-    label: "Features",
-    href: "#features",
-  },
-  {
-    label: "AI Agents",
-    href: "#agents",
-  },
   {
     label: "Workflow",
     href: "#workflow",
   },
   {
-    label: "Pricing",
-    href: "#pricing",
+    label: "Agents",
+    href: "#agents",
+  },
+  {
+    label: "Features",
+    href: "#features",
   },
   {
     label: "About",
-    href: "/about",
+    href: "#about",
   },
   {
     label: "Documentation",
@@ -33,9 +30,48 @@ const navItems = [
   },
 ];
 
+/** Section IDs observed for active-state highlighting */
+const SECTION_IDS = ["features", "agents", "workflow", "about"];
+
 export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [activeSection, setActiveSection] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleScroll = () => setIsScrolled(window.scrollY > 24);
+
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  // Track which section is currently in view for active-state highlighting
+  useEffect(() => {
+    if (location.pathname !== "/") {
+      setActiveSection(null);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setActiveSection(entry.target.id);
+          }
+        }
+      },
+      { rootMargin: "-80px 0px -40% 0px", threshold: 0 }
+    );
+
+    SECTION_IDS.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, [location.pathname]);
 
   const handleSectionNavigation = (
     event: React.MouseEvent<HTMLButtonElement>,
@@ -74,6 +110,18 @@ export default function Navbar() {
     navigate(`/#${id}`);
   };
 
+  const handleLogoClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (location.pathname === "/") {
+      event.preventDefault();
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+      // Clear hash in browser history smoothly
+      window.history.pushState(null, "", "/");
+    }
+  };
+
   return (
     <header className="fixed inset-x-0 top-0 z-50 px-4 pt-4 sm:px-6 lg:px-8">
       <motion.nav
@@ -89,7 +137,7 @@ export default function Navbar() {
           duration: 0.5,
           ease: "easeOut",
         }}
-        className="
+        className={`
           relative
           mx-auto
           flex
@@ -99,13 +147,12 @@ export default function Navbar() {
           justify-between
           rounded-2xl
           border
-          border-[var(--border)]
-          bg-[var(--surface)]
+          border-white/10
+          ${isScrolled ? "bg-[#070b18]/90 shadow-[0_12px_50px_rgba(0,0,0,0.5)]" : "bg-[#070b18]/70 shadow-[0_8px_32px_rgba(0,0,0,0.3)]"}
           px-3
-          shadow-[0_12px_50px_var(--shadow)]
           backdrop-blur-2xl
           sm:px-4
-        "
+        `}
       >
         {/* Top Glass Reflection */}
         <div
@@ -124,9 +171,10 @@ export default function Navbar() {
 
         {/* Logo */}
         <Link
-          to="/"
+          to="/#hero"
+          onClick={handleLogoClick}
           aria-label="Solaraith home"
-          className="relative z-10 shrink-0"
+          className="relative z-10 shrink-0 cursor-pointer"
         >
           <Logo />
         </Link>
@@ -135,6 +183,9 @@ export default function Navbar() {
         <nav className="relative z-10 hidden items-center gap-1 lg:flex">
           {navItems.map((item) => {
             const isSectionLink = item.href.startsWith("#");
+            const sectionId = isSectionLink ? item.href.substring(1) : null;
+            const isSectionActive =
+              location.pathname === "/" && sectionId === activeSection;
 
             if (isSectionLink) {
               return (
@@ -144,20 +195,25 @@ export default function Navbar() {
                   onClick={(event) =>
                     handleSectionNavigation(event, item.href)
                   }
-                  className="
+                  className={`
                     rounded-lg
                     px-3
                     py-2
                     text-sm
                     font-medium
-                    text-[var(--muted-foreground)]
                     transition-all
                     duration-300
-                    hover:bg-[var(--surface-hover)]
-                    hover:text-[var(--foreground)]
-                  "
+                    ${
+                      isSectionActive
+                        ? "bg-white/[0.08] text-white border border-cyan-400/30 shadow-[0_0_12px_rgba(6,182,212,0.15)]"
+                        : "text-[#9AA3B5] hover:bg-white/[0.06] hover:text-white"
+                    }
+                  `}
                 >
                   {item.label}
+                  {isSectionActive && (
+                    <span className="mx-auto mt-0.5 block h-0.5 w-2 rounded-full bg-[#06b6d4] shadow-[0_0_6px_#06b6d4]" />
+                  )}
                 </button>
               );
             }
@@ -172,11 +228,11 @@ export default function Navbar() {
                   py-2
                   text-sm
                   font-medium
-                  text-[var(--muted-foreground)]
+                  text-[#9AA3B5]
                   transition-all
                   duration-300
-                  hover:bg-[var(--surface-hover)]
-                  hover:text-[var(--foreground)]
+                  hover:bg-white/[0.06]
+                  hover:text-white
                 "
               >
                 {item.label}
@@ -188,7 +244,7 @@ export default function Navbar() {
         {/* Right Actions */}
         <div className="relative z-10 flex items-center gap-2">
           {/* Theme Toggle */}
-          <ThemeToggle />
+          {location.pathname !== "/" && <ThemeToggle />}
 
           {/* Sign In */}
           <Link
@@ -200,10 +256,10 @@ export default function Navbar() {
               py-2
               text-sm
               font-medium
-              text-[var(--muted-foreground)]
+              text-[#9AA3B5]
               transition-all
               duration-300
-              hover:text-[var(--foreground)]
+              hover:text-white
               sm:inline-flex
             "
           >
@@ -232,11 +288,11 @@ export default function Navbar() {
               text-sm
               font-semibold
               text-white
-              shadow-[0_0_25px_rgba(99,102,241,0.18)]
+              shadow-[0_0_25px_rgba(99,102,241,0.25)]
               transition-all
               duration-300
               hover:-translate-y-0.5
-              hover:shadow-[0_0_35px_rgba(99,102,241,0.35)]
+              hover:shadow-[0_0_35px_rgba(99,102,241,0.4)]
               sm:inline-flex
             "
           >

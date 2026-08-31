@@ -1,271 +1,180 @@
-import { motion } from "framer-motion";
-import { ArrowRight, Play } from "lucide-react";
+import { useState, useEffect } from "react";
+import { motion, useReducedMotion, type Variants } from "framer-motion";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import AIOrb from "./AIOrb";
+import HeroBackground from "./HeroBackground";
+import HeroStats from "./HeroStats";
+
+/* ─────────────────────────────────────────────
+   ANIMATION VARIANTS (From Source HTML)
+───────────────────────────────────────────── */
+const revealVariants: Variants = {
+  hidden: { opacity: 0, y: 20, filter: "blur(4px)" },
+  visible: (custom: number = 0) => ({
+    opacity: 1,
+    y: 0,
+    filter: "blur(0px)",
+    transition: {
+      duration: 0.8,
+      ease: [0.22, 1, 0.36, 1],
+      delay: custom * 0.09,
+    },
+  }),
+};
 
 export default function Hero() {
+  const prefersReducedMotion = useReducedMotion();
+  const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    if (prefersReducedMotion) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const { innerWidth, innerHeight } = window;
+      const x = (e.clientX / innerWidth - 0.5) * 5;
+      const y = (e.clientY / innerHeight - 0.5) * 5;
+      setMouseOffset({ x, y });
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    return () => window.removeEventListener("mousemove", handleMouseMove);
+  }, [prefersReducedMotion]);
+
+  const scrollToSection = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    sectionId: string
+  ) => {
+    e.preventDefault();
+    const target = document.getElementById(sectionId);
+    if (target) {
+      const navbarOffset = 105;
+      const targetTop =
+        target.getBoundingClientRect().top + window.scrollY - navbarOffset;
+      window.scrollTo({
+        top: targetTop,
+        behavior: "smooth",
+      });
+    }
+  };
+
   return (
-    <section
-      className="
-        relative
-        flex
-        min-h-screen
-        items-center
-        overflow-hidden
-        bg-[var(--background)]
-        pt-24
-        transition-colors
-        duration-300
-      "
-    >
-      <div
-        className="
-          mx-auto
-          grid
-          w-full
-          max-w-7xl
-          items-center
-          gap-12
-          px-6
-          py-20
-          lg:grid-cols-2
-          lg:px-8
-        "
-      >
-        {/* Content */}
+    <section id="hero" className="relative min-h-[100svh] flex flex-col justify-between overflow-hidden bg-black text-[#F8FAFC] pt-28 pb-8 sm:pt-32 sm:pb-12 transition-colors duration-300">
+      
+      {/* ── 1. Background Video + Atmospheric Cool Purple Waves & Moving Particles ── */}
+      <HeroBackground mouseOffset={mouseOffset} />
+
+      {/* ── 2. Centered Main Hero Content (Matching Source Proportions) ── */}
+      <div className="relative z-10 mx-auto w-full max-w-4xl px-4 sm:px-6 lg:px-8 text-center my-auto flex flex-col items-center">
+        
+        {/* Eyebrow */}
         <motion.div
-          initial={{ opacity: 0, y: 35 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, ease: "easeOut" }}
-          className="relative z-10 max-w-3xl"
+          custom={0}
+          variants={revealVariants}
+          initial="hidden"
+          animate="visible"
+          className="mb-5 sm:mb-6 inline-flex items-center gap-2 rounded-full border border-cyan-500/25 bg-[#15162B]/85 px-4 py-1.5 shadow-[0_0_16px_rgba(34,211,238,0.12)] backdrop-blur-md select-none"
         >
-          {/* Badge */}
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15, duration: 0.6 }}
-            className="
-              mb-7
-              inline-flex
-              items-center
-              gap-2
-              rounded-full
-              border
-              border-cyan-400/20
-              bg-[var(--surface)]
-              px-4
-              py-2
-              text-sm
-              text-[var(--foreground-secondary)]
-              shadow-[0_8px_30px_var(--shadow)]
-              backdrop-blur-xl
-              transition-all
-              duration-300
-            "
+          <span className="h-1.5 w-1.5 rounded-full bg-[#22D3EE] shadow-[0_0_8px_rgba(34,211,238,0.9)]" />
+          <span
+            className="font-mono text-[11px] sm:text-xs font-semibold tracking-[0.22em] uppercase"
+            style={{
+              background: "linear-gradient(90deg, #22D3EE 0%, #8B5CF6 100%)",
+              WebkitBackgroundClip: "text",
+              WebkitTextFillColor: "transparent",
+            }}
           >
-            <span
-              className="
-                h-2
-                w-2
-                animate-pulse
-                rounded-full
-                bg-cyan-400
-                shadow-[0_0_12px_rgba(34,211,238,0.8)]
-              "
-            />
-
-            Autonomous AI Software Engineering
-          </motion.div>
-
-          {/* Heading */}
-          <motion.h1
-            initial={{ opacity: 0, y: 25 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.25, duration: 0.8 }}
-            className="
-              text-5xl
-              font-semibold
-              leading-[1.05]
-              tracking-[-0.04em]
-              text-[var(--foreground)]
-              sm:text-6xl
-              lg:text-7xl
-            "
-          >
-            Build Software with an{" "}
-            <span
-              className="
-                bg-gradient-to-r
-                from-indigo-400
-                via-purple-400
-                to-cyan-300
-                bg-clip-text
-                text-transparent
-              "
-            >
-              Entire AI Engineering Team.
-            </span>
-          </motion.h1>
-
-          {/* Description */}
-          <motion.p
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4, duration: 0.7 }}
-            className="
-              mt-7
-              max-w-2xl
-              text-base
-              leading-7
-              text-[var(--muted-foreground)]
-              sm:text-lg
-              sm:leading-8
-            "
-          >
-            Transform your ideas into production-ready applications using
-            specialized AI agents for architecture, development, databases,
-            testing, security, documentation, and deployment.
-          </motion.p>
-
-          {/* CTA */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.55, duration: 0.7 }}
-            className="mt-9 flex flex-col gap-3 sm:flex-row"
-          >
-            {/* Start Building */}
-            <Link
-              to="/dashboard/new"
-              className="
-                group
-                inline-flex
-                items-center
-                justify-center
-                gap-2
-                rounded-xl
-                border
-                border-indigo-400/20
-                bg-gradient-to-r
-                from-indigo-500
-                via-purple-500
-                to-blue-500
-                px-6
-                py-3.5
-                text-sm
-                font-semibold
-                text-white
-                shadow-[0_0_35px_rgba(99,102,241,0.2)]
-                transition-all
-                duration-300
-                hover:-translate-y-1
-                hover:shadow-[0_0_45px_rgba(99,102,241,0.4)]
-              "
-            >
-              Start Building
-
-              <ArrowRight
-                className="
-                  h-4
-                  w-4
-                  transition-transform
-                  duration-300
-                  group-hover:translate-x-1
-                "
-              />
-            </Link>
-
-            {/* Watch Demo */}
-            <a
-              href="#workflow"
-              className="
-                inline-flex
-                items-center
-                justify-center
-                gap-2
-                rounded-xl
-                border
-                border-[var(--border)]
-                bg-[var(--surface)]
-                px-6
-                py-3.5
-                text-sm
-                font-medium
-                text-[var(--foreground-secondary)]
-                shadow-[0_8px_30px_var(--shadow)]
-                backdrop-blur-xl
-                transition-all
-                duration-300
-                hover:-translate-y-1
-                hover:border-[var(--border-strong)]
-                hover:bg-[var(--surface-hover)]
-                hover:text-[var(--foreground)]
-              "
-            >
-              <Play className="h-4 w-4 fill-current" />
-              Watch Demo
-            </a>
-          </motion.div>
-
-          {/* Trust Line */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.8, duration: 0.8 }}
-            className="
-              mt-10
-              flex
-              flex-wrap
-              items-center
-              gap-x-6
-              gap-y-2
-              text-xs
-              text-[var(--subtle-foreground)]
-            "
-          >
-            <span>Architecture</span>
-            <span>Development</span>
-            <span>Testing</span>
-            <span>Security</span>
-            <span>Deployment</span>
-          </motion.div>
+            BUILD WHAT COMES NEXT
+          </span>
         </motion.div>
 
-        {/* AI Visual */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.85 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{
-            delay: 0.35,
-            duration: 1,
-            ease: "easeOut",
+        <motion.h1
+          custom={1}
+          variants={revealVariants}
+          initial="hidden"
+          animate="visible"
+          className="text-center text-white text-[2.4rem] sm:text-[3.5rem] md:text-[4.3rem] lg:text-[4.85rem] font-semibold leading-[1.08] tracking-[-0.035em] mb-5 max-w-4xl mx-auto drop-shadow-[0_2px_18px_rgba(0,0,0,0.8)]"
+          style={{
+            fontFamily: "'Inter', -apple-system, sans-serif",
           }}
-          className="
-            relative
-            flex
-            min-h-[480px]
-            items-center
-            justify-center
-            lg:min-h-[620px]
-          "
         >
-          <AIOrb />
+          <span className="block sm:whitespace-nowrap">
+            Let Your{" "}
+            <span
+              className="font-bold"
+              style={{
+                background: "linear-gradient(95deg, #38BDF8 0%, #A5B4FC 48%, #E879F9 100%)",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+                filter: "drop-shadow(0 0 28px rgba(56,189,248,0.45))",
+              }}
+            >
+              AI Engineering
+            </span>
+          </span>
+          <span className="block">
+            <span
+              className="font-bold"
+              style={{
+                background: "linear-gradient(95deg, #38BDF8 0%, #A5B4FC 48%, #E879F9 100%)",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+                filter: "drop-shadow(0 0 28px rgba(56,189,248,0.45))",
+              }}
+            >
+              Team
+            </span>
+          </span>
+          <span className="block mt-2">
+            Take It From Here.
+          </span>
+        </motion.h1>
+
+        {/* Subheading */}
+        <motion.p
+          custom={2}
+          variants={revealVariants}
+          initial="hidden"
+          animate="visible"
+          className="max-w-[540px] text-sm sm:text-base md:text-[16.5px] leading-[1.62] text-[#d0d0d0]/90 font-normal mb-8 sm:mb-9"
+          style={{
+            fontFamily: "'Inter', -apple-system, sans-serif",
+          }}
+        >
+          From idea to production, Solaraith coordinates the entire software
+          engineering lifecycle.
+        </motion.p>
+
+        {/* Action Buttons */}
+        <motion.div
+          custom={3}
+          variants={revealVariants}
+          initial="hidden"
+          animate="visible"
+          className="flex flex-col sm:flex-row items-center justify-center gap-3.5 sm:gap-4"
+        >
+          <Link
+            to="/dashboard/new"
+            className="group inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6366F1] via-[#7C3AED] to-[#8B5CF6] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_25px_rgba(99,102,241,0.35)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_35px_rgba(139,92,246,0.5)] hover:brightness-110 active:translate-y-0"
+          >
+            Launch Workspace
+            <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+          </Link>
+
+          <a
+            href="#agents"
+            onClick={(e) => scrollToSection(e, "agents")}
+            className="group inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-7 py-3.5 text-sm font-medium text-[#F8FAFC] shadow-sm backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[#22D3EE]/40 hover:bg-white/[0.08] hover:text-[#22D3EE] active:translate-y-0"
+          >
+            Explore Agents
+            <ChevronRight className="h-4 w-4 text-[#94A3B8] transition-transform duration-200 group-hover:translate-x-1 group-hover:text-[#22D3EE]" />
+          </a>
         </motion.div>
+
       </div>
 
-      {/* Bottom Fade */}
-      <div
-        className="
-          pointer-events-none
-          absolute
-          inset-x-0
-          bottom-0
-          h-40
-          bg-gradient-to-t
-          from-[var(--background)]
-          to-transparent
-        "
-      />
+      {/* ── 3. Bottom Stats Footer Row (Solaraith Metrics) ── */}
+      <HeroStats />
+
     </section>
   );
 }

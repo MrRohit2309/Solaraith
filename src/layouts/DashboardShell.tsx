@@ -8,7 +8,7 @@ export default function DashboardShell() {
     <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <DashboardHeader />
 
-      <div className="flex min-h-[calc(100vh-4rem)]">
+      <div className="flex min-h-[calc(100vh-5rem)]">
         <DashboardSidebar />
 
         <div className="relative min-w-0 flex-1 overflow-hidden lg:pl-64">
