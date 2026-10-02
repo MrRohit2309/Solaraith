@@ -13,6 +13,7 @@ import {
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import FloatingOrbs from "../components/effects/FloatingOrbs";
+import { fastScrollTo } from "../hooks/useScroll";
 
 const sections = [
   {
@@ -70,10 +71,13 @@ function scrollToSection(id: string) {
 
   if (!element) return;
 
-  element.scrollIntoView({
-    behavior: "smooth",
-    block: "start",
-  });
+  const navbarOffset = 110;
+  const targetTop =
+    element.getBoundingClientRect().top +
+    window.scrollY -
+    navbarOffset;
+
+  fastScrollTo(targetTop, 300);
 
   /* Keep URL hash without causing browser's default jump */
   window.history.replaceState(null, "", `#${id}`);
@@ -81,6 +85,12 @@ function scrollToSection(id: string) {
 
 export default function Documentation() {
   const [activeSection, setActiveSection] = useState("getting-started");
+
+  useEffect(() => {
+    if (!window.location.hash) {
+      window.scrollTo(0, 0);
+    }
+  }, []);
 
   useEffect(() => {
     const observer = new IntersectionObserver(

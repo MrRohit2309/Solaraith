@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { motion } from "framer-motion";
 import { Outlet, useLocation } from "react-router-dom";
 
@@ -8,6 +9,12 @@ import { AudioProvider, useIntroAudio } from "../hooks/useIntroAudio";
 function MainLayoutContent() {
   const location = useLocation();
   useIntroAudio(); // Initialize intro audio once for the entire website
+
+  useEffect(() => {
+    if (!location.hash) {
+      window.scrollTo(0, 0);
+    }
+  }, [location.pathname, location.hash]);
 
   const isDashboard =
     location.pathname.startsWith("/dashboard") || location.pathname === "/login";

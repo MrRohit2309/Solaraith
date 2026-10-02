@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
@@ -5,7 +6,7 @@ import { ArrowUpRight } from "lucide-react";
 import Logo from "./Logo";
 import MobileMenu from "./MobileMenu";
 import ThemeToggle from "./ThemeToggle";
-import { useEffect, useState } from "react";
+import { fastScrollTo } from "../../hooks/useScroll";
 
 const navItems = [
   {
@@ -94,10 +95,7 @@ export default function Navbar() {
         window.scrollY -
         navbarOffset;
 
-      window.scrollTo({
-        top: targetTop,
-        behavior: "smooth",
-      });
+      fastScrollTo(targetTop, 300);
 
       // Update hash without triggering another navigation.
       window.history.replaceState(null, "", `#${id}`);
@@ -113,10 +111,7 @@ export default function Navbar() {
   const handleLogoClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (location.pathname === "/") {
       event.preventDefault();
-      window.scrollTo({
-        top: 0,
-        behavior: "smooth",
-      });
+      fastScrollTo(0, 300);
       // Clear hash in browser history smoothly
       window.history.pushState(null, "", "/");
     }

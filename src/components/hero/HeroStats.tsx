@@ -13,8 +13,7 @@ interface StatItem {
 const statsData: StatItem[] = [
   {
     icon: Bot,
-    target: 50,
-    suffix: "+",
+    target: 8,
     label: "AI Agents",
   },
   {

@@ -21,6 +21,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import Logo from "../navbar/Logo";
+import { fastScrollTo } from "../../hooks/useScroll";
 
 /* ─────────────────────────────────────────────
    ANIMATION VARIANTS
@@ -125,10 +126,7 @@ export default function Footer() {
       const navbarOffset = 105;
       const targetTop =
         target.getBoundingClientRect().top + window.scrollY - navbarOffset;
-      window.scrollTo({
-        top: targetTop,
-        behavior: "smooth",
-      });
+      fastScrollTo(targetTop, 300);
     }
   };
 

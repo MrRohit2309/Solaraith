@@ -208,20 +208,20 @@ export default function DashboardHeader() {
                 justify-center
                 rounded-2xl
                 border
-                border-white/5
-                bg-[#0A0D22]/80
-                text-[#9AA3B5]
+                border-[var(--border)]
+                bg-[var(--surface)]
+                text-[var(--muted-foreground)]
                 transition-all
                 duration-300
                 hover:border-indigo-500/20
-                hover:bg-[#131730]/40
-                hover:text-white
+                hover:bg-[var(--surface-hover)]
+                hover:text-[var(--foreground)]
                 hover:shadow-[0_0_15px_rgba(99,102,241,0.06)]
                 cursor-pointer
               "
             >
               <div className="relative">
-                <Bell className="h-5.5 w-5.5 text-[#9AA3B5]" />
+                <Bell className="h-5.5 w-5.5 text-[var(--muted-foreground)]" />
                 <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#00e5ff] shadow-[0_0_8px_#00e5ff]" />
               </div>
             </button>
@@ -243,7 +243,7 @@ export default function DashboardHeader() {
                     rounded-2xl
                     border
                     border-indigo-500/20
-                    bg-[#0C0F22]/95
+                    bg-[var(--surface-solid)]
                     p-4
                     shadow-2xl
                     backdrop-blur-xl
@@ -281,7 +281,7 @@ export default function DashboardHeader() {
                         className="text-xs border-b border-white/[0.02] pb-2 last:border-0 last:pb-0"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="font-semibold text-white truncate max-w-[180px]">
+                          <span className="font-semibold text-[var(--foreground)] truncate max-w-[180px]">
                             {n.title}
                           </span>
                           <span className="text-[9px] text-[var(--muted-foreground)] shrink-0">
@@ -314,15 +314,15 @@ export default function DashboardHeader() {
                 sm:justify-between
                 rounded-2xl
                 border
-                border-white/5
-                bg-[#0A0D22]/80
+                border-[var(--border)]
+                bg-[var(--surface)]
                 p-3
                 sm:px-3.5
                 sm:py-3
                 transition-all
                 duration-300
                 hover:border-indigo-500/20
-                hover:bg-[#131730]/40
+                hover:bg-[var(--surface-hover)]
                 hover:shadow-[0_0_15px_rgba(99,102,241,0.06)]
                 cursor-pointer
                 text-left
@@ -352,16 +352,16 @@ export default function DashboardHeader() {
                 </div>
 
                 <div className="hidden sm:flex flex-col">
-                  <span className="text-sm font-semibold text-white leading-5">
+                  <span className="text-sm font-semibold text-[var(--foreground)] leading-5">
                     Rohit
                   </span>
-                  <span className="text-[11px] text-[#9AA3B5] font-medium leading-4">
+                  <span className="text-[11px] text-[var(--muted-foreground)] font-medium leading-4">
                     Developer
                   </span>
                 </div>
               </div>
 
-              <ChevronDown className="hidden sm:block h-4 w-4 text-[#9AA3B5] shrink-0" />
+              <ChevronDown className="hidden sm:block h-4 w-4 text-[var(--muted-foreground)] shrink-0" />
             </button>
 
             {/* Profile Dropdown */}
@@ -381,7 +381,7 @@ export default function DashboardHeader() {
                     rounded-[20px]
                     border
                     border-indigo-500/15
-                    bg-[#070b18]/95
+                    bg-[var(--surface-solid)]
                     p-3
                     shadow-2xl
                     backdrop-blur-xl
@@ -413,10 +413,11 @@ export default function DashboardHeader() {
                         item.isDestructive
                           ? "text-[#fb7185] hover:bg-rose-500/10"
                           : item.isActive
-                            ? "bg-[#181C35] text-white hover:bg-[#202547]"
-                            : "text-[#9AA3B5] hover:bg-[#181C35]/60 hover:text-white"
+                            ? "bg-[var(--surface-hover)] text-[var(--foreground)] hover:opacity-90"
+                            : "text-[var(--muted-foreground)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)]"
                       }
                     `;
+
 
                     if (isLink) {
                       return (

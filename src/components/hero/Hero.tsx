@@ -4,6 +4,7 @@ import { ArrowRight, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import HeroBackground from "./HeroBackground";
 import HeroStats from "./HeroStats";
+import { fastScrollTo } from "../../hooks/useScroll";
 
 /* ─────────────────────────────────────────────
    ANIMATION VARIANTS (From Source HTML)
@@ -50,10 +51,7 @@ export default function Hero() {
       const navbarOffset = 105;
       const targetTop =
         target.getBoundingClientRect().top + window.scrollY - navbarOffset;
-      window.scrollTo({
-        top: targetTop,
-        behavior: "smooth",
-      });
+      fastScrollTo(targetTop, 300);
     }
   };
 

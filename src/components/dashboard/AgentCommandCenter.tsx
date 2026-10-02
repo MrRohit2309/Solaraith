@@ -82,7 +82,7 @@ export default function AgentCommandCenter() {
               Live Agent Command Center
             </div>
 
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl text-white">
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl text-[var(--foreground)]">
               Watch your AI team
               <br />
               <span className="bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-400 bg-clip-text text-transparent">
@@ -128,7 +128,7 @@ export default function AgentCommandCenter() {
                 </div>
 
                 <div>
-                  <h2 className="text-sm font-semibold text-white">
+                  <h2 className="text-sm font-semibold text-[var(--foreground)]">
                     Solaraith Engineering Core
                   </h2>
                   <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
@@ -345,7 +345,7 @@ export default function AgentCommandCenter() {
                       duration-300 
                       hover:-translate-y-1 
                       hover:border-indigo-400/20
-                      hover:bg-[#131730]/40
+                      hover:bg-[var(--surface)]
                       hover:shadow-[0_0_20px_rgba(99,102,241,0.08)]
                       cursor-pointer
                     "
@@ -361,7 +361,7 @@ export default function AgentCommandCenter() {
                       </div>
                     </div>
 
-                    <h3 className="mt-4 text-xs font-semibold text-white">
+                    <h3 className="mt-4 text-xs font-semibold text-[var(--foreground)]">
                       {agent.name}
                     </h3>
 
@@ -402,7 +402,7 @@ export default function AgentCommandCenter() {
                 <p className="text-[9px] uppercase tracking-[0.15em] text-[var(--subtle-foreground)]">
                   Pipeline
                 </p>
-                <p className="mt-2 text-xs font-semibold text-white">
+                <p className="mt-2 text-xs font-semibold text-[var(--foreground)]">
                   Development
                 </p>
               </div>
@@ -411,7 +411,7 @@ export default function AgentCommandCenter() {
                 <p className="text-[9px] uppercase tracking-[0.15em] text-[var(--subtle-foreground)]">
                   Current Task
                 </p>
-                <p className="mt-2 truncate text-xs font-semibold text-white">
+                <p className="mt-2 truncate text-xs font-semibold text-[var(--foreground)]">
                   {isExecutingCommand ? "Executing User Console Script" : "Building Application"}
                 </p>
               </div>
@@ -440,7 +440,7 @@ export default function AgentCommandCenter() {
               </div>
 
               <div>
-                <h2 className="text-sm font-semibold text-white">
+                <h2 className="text-sm font-semibold text-[var(--foreground)]">
                   Live Activity
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
@@ -570,7 +570,7 @@ export default function AgentCommandCenter() {
                 rounded-3xl
                 border
                 border-indigo-500/20
-                bg-[#0C0F22]/95
+                bg-[var(--surface-solid)]
                 p-6
                 shadow-[0_20px_60px_rgba(99,102,241,0.25)]
                 backdrop-blur-2xl
@@ -587,7 +587,7 @@ export default function AgentCommandCenter() {
                     })()}
                   </div>
                   <div>
-                    <h3 className="text-base font-semibold text-white">
+                    <h3 className="text-base font-semibold text-[var(--foreground)]">
                       {selectedAgent.name}
                     </h3>
                     <p className="text-[11px] text-[var(--muted-foreground)]">
@@ -622,7 +622,7 @@ export default function AgentCommandCenter() {
                   <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
                     Current Task
                   </span>
-                  <p className="mt-1 text-xs text-white leading-5">
+                  <p className="mt-1 text-xs text-[var(--foreground)] leading-5">
                     {selectedAgent.currentTask}
                   </p>
                 </div>
@@ -633,7 +633,7 @@ export default function AgentCommandCenter() {
                       <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
                         Task Progress
                       </span>
-                      <span className="text-[10px] text-white">
+                      <span className="text-[10px] text-[var(--foreground)]">
                         {selectedAgent.progress}%
                       </span>
                     </div>

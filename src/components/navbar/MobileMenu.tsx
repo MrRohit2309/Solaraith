@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Menu, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState } from "react";
+import { fastScrollTo } from "../../hooks/useScroll";
 
 const links = [
   { label: "Workflow", href: "#workflow" },
@@ -43,10 +44,7 @@ export default function MobileMenu() {
         window.scrollY -
         navbarOffset;
 
-      window.scrollTo({
-        top: targetTop,
-        behavior: "smooth",
-      });
+      fastScrollTo(targetTop, 300);
 
       window.history.replaceState(null, "", `#${id}`);
 

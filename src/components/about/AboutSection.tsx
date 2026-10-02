@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import AboutVisual from "./AboutVisual";
 import AboutPrincipleCard, { type PrincipleItem } from "./AboutPrincipleCard";
 import AboutTrustPanel from "./AboutTrustPanel";
+import { fastScrollTo } from "../../hooks/useScroll";
 
 const principles: PrincipleItem[] = [
   {
@@ -103,10 +104,7 @@ export default function AboutSection() {
       const navbarOffset = 105;
       const targetTop =
         target.getBoundingClientRect().top + window.scrollY - navbarOffset;
-      window.scrollTo({
-        top: targetTop,
-        behavior: "smooth",
-      });
+      fastScrollTo(targetTop, 300);
     }
   };
 

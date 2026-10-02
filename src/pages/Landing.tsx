@@ -10,14 +10,11 @@ export default function Landing() {
 
     const id = hash.substring(1);
 
-    // Wait for all landing-page sections to mount.
-    const timer = window.setTimeout(() => {
+    const scrollToTarget = () => {
       const target = document.getElementById(id);
-
       if (!target) return;
 
       const navbarOffset = 105;
-
       const targetTop =
         target.getBoundingClientRect().top +
         window.scrollY -
@@ -25,12 +22,16 @@ export default function Landing() {
 
       window.scrollTo({
         top: targetTop,
-        behavior: "smooth",
+        behavior: "auto",
       });
-    }, 50);
+    };
+
+    // Execute immediately and once more on next animation frame if DOM reflows
+    scrollToTarget();
+    const frameId = requestAnimationFrame(scrollToTarget);
 
     return () => {
-      window.clearTimeout(timer);
+      cancelAnimationFrame(frameId);
     };
   }, []);
 

@@ -149,7 +149,7 @@ export default function ProjectOverview() {
               Project Overview
             </div>
 
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl text-white">
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl text-[var(--foreground)]">
               {project.name}
             </h1>
 
@@ -248,7 +248,7 @@ export default function ProjectOverview() {
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-base font-semibold text-white">
+                <h2 className="text-base font-semibold text-[var(--foreground)]">
                   Engineering Pipeline
                 </h2>
 
@@ -367,7 +367,7 @@ export default function ProjectOverview() {
                     {/* Content */}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-semibold text-white">
+                        <h3 className="text-sm font-semibold text-[var(--foreground)]">
                           {item.name}
                         </h3>
 
@@ -448,7 +448,7 @@ export default function ProjectOverview() {
               </div>
 
               <div>
-                <h2 className="text-sm font-semibold text-white">
+                <h2 className="text-sm font-semibold text-[var(--foreground)]">
                   Recent Activity
                 </h2>
 
@@ -635,7 +635,7 @@ function StatCard({
         initial={{ opacity: 0.6, y: -2 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
-        className="mt-5 text-xl font-semibold tracking-tight text-white"
+        className="mt-5 text-xl font-semibold tracking-tight text-[var(--foreground)]"
       >
         {value}
       </motion.p>

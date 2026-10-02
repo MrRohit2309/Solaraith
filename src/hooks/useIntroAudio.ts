@@ -68,7 +68,13 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   // Effect 2: Page path observer for autoplay and user interaction (runs when pathname changes)
   useEffect(() => {
     // Play ONLY on the landing page ("/")
-    if (location.pathname !== "/") return;
+    if (location.pathname !== "/") {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      }
+      return;
+    }
     if (hasPlayedRef.current) return;
 
     const audio = audioRef.current;

@@ -105,7 +105,7 @@ export default function Dashboard() {
                   AI Engineering Workspace
                 </div>
 
-                <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl text-white">
+                <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl text-[var(--foreground)]">
                   Welcome back.
                 </h1>
 
@@ -212,7 +212,7 @@ export default function Dashboard() {
               >
                 <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="text-base font-semibold text-white">
+                    <h2 className="text-base font-semibold text-[var(--foreground)]">
                       Recent Projects
                     </h2>
 
@@ -294,7 +294,7 @@ export default function Dashboard() {
                           </div>
 
                           <div className="min-w-0">
-                            <h3 className="truncate text-sm font-semibold text-white">
+                            <h3 className="truncate text-sm font-semibold text-[var(--foreground)]">
                               {project.name}
                             </h3>
 
@@ -315,7 +315,7 @@ export default function Dashboard() {
 
                       {/* Active Agent Log */}
                       {project.status !== "Completed" && (
-                        <div className="mt-3 rounded-xl bg-black/20 p-2.5 text-xs border border-white/[0.02]">
+                        <div className="mt-3 rounded-xl bg-[var(--surface)] p-2.5 text-xs border border-[var(--border)]">
                           <div className="flex items-center gap-2 text-[10px] font-semibold text-indigo-400">
                             <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-pulse" />
                             Active Agent: {project.currentAgent}
@@ -441,7 +441,7 @@ export default function Dashboard() {
               >
                 <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="text-base font-semibold text-white">
+                    <h2 className="text-base font-semibold text-[var(--foreground)]">
                       AI Engineering Team
                     </h2>
 
@@ -480,7 +480,7 @@ export default function Dashboard() {
                           transition-all
                           duration-300
                           hover:border-indigo-400/20
-                          hover:bg-[#131730]/40
+                          hover:bg-[var(--surface)]
                           hover:shadow-[0_0_15px_rgba(99,102,241,0.06)]
                           cursor-pointer
                         "
@@ -502,7 +502,7 @@ export default function Dashboard() {
                             <Icon className="h-3.5 w-3.5" />
                           </div>
 
-                          <span className="text-xs font-medium text-white">
+                          <span className="text-xs font-medium text-[var(--foreground)]">
                             {agent.name}
                           </span>
                         </div>
@@ -601,7 +601,7 @@ export default function Dashboard() {
                 </div>
 
                 <div>
-                  <h2 className="text-sm font-semibold text-white">
+                  <h2 className="text-sm font-semibold text-[var(--foreground)]">
                     Recent Activity
                   </h2>
 
@@ -725,7 +725,7 @@ export default function Dashboard() {
                     </span>
                   </div>
 
-                  <h2 className="mt-2 text-lg font-semibold text-white">
+                  <h2 className="mt-2 text-lg font-semibold text-[var(--foreground)]">
                     Have a new software idea?
                   </h2>
 
@@ -790,7 +790,7 @@ export default function Dashboard() {
                 rounded-3xl
                 border
                 border-indigo-500/20
-                bg-[#0C0F22]/95
+                bg-[var(--surface-solid)]
                 p-6
                 shadow-[0_20px_60px_rgba(99,102,241,0.25)]
                 backdrop-blur-2xl
@@ -807,7 +807,7 @@ export default function Dashboard() {
                     })()}
                   </div>
                   <div>
-                    <h3 className="text-base font-semibold text-white">
+                    <h3 className="text-base font-semibold text-[var(--foreground)]">
                       {selectedAgent.name}
                     </h3>
                     <p className="text-[11px] text-[var(--muted-foreground)]">
@@ -842,7 +842,7 @@ export default function Dashboard() {
                   <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
                     Current Task
                   </span>
-                  <p className="mt-1 text-xs text-white leading-5">
+                  <p className="mt-1 text-xs text-[var(--foreground)] leading-5">
                     {selectedAgent.currentTask}
                   </p>
                 </div>
@@ -853,7 +853,7 @@ export default function Dashboard() {
                       <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
                         Task Progress
                       </span>
-                      <span className="text-[10px] text-white">
+                      <span className="text-[10px] text-[var(--foreground)]">
                         {selectedAgent.progress}%
                       </span>
                     </div>
@@ -999,7 +999,7 @@ function StatCard({
         initial={{ opacity: 0.6, y: -2 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
-        className="mt-5 text-2xl font-semibold tracking-tight text-white"
+        className="mt-5 text-2xl font-semibold tracking-tight text-[var(--foreground)]"
       >
         {value}
       </motion.p>
