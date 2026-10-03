@@ -17,6 +17,7 @@ import NewProject from "../components/dashboard/NewProject";
 import AgentCommandCenter from "../components/dashboard/AgentCommandCenter";
 import ProjectOverview from "../components/dashboard/ProjectOverview";
 import DashboardSettings from "../components/dashboard/DashboardSettings";
+import ProtectedRoute from "../components/auth/ProtectedRoute";
 
 export default function AppRoutes() {
   return (
@@ -32,13 +33,16 @@ export default function AppRoutes() {
         <Route path="/documentation" element={<Documentation />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        {/* Dashboard */}
-        <Route path="/dashboard" element={<DashboardShell />}>
-          <Route index element={<Dashboard />} />
-          <Route path="project" element={<ProjectOverview />} />
-          <Route path="agents" element={<AgentCommandCenter />} />
-          <Route path="settings" element={<DashboardSettings />} />
-          <Route path="new" element={<NewProject />} />
+
+        {/* Protected Dashboard — requires authentication */}
+        <Route element={<ProtectedRoute />}>
+          <Route path="/dashboard" element={<DashboardShell />}>
+            <Route index element={<Dashboard />} />
+            <Route path="project" element={<ProjectOverview />} />
+            <Route path="agents" element={<AgentCommandCenter />} />
+            <Route path="settings" element={<DashboardSettings />} />
+            <Route path="new" element={<NewProject />} />
+          </Route>
         </Route>
 
         {/* 404 */}

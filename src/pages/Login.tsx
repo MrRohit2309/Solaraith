@@ -1,23 +1,30 @@
 import { motion } from "framer-motion";
-import { Eye, EyeOff, LockKeyhole, Mail, Sparkles } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole, Loader2, Mail, Sparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import Logo from "../components/navbar/Logo";
 import AuthBackground from "../components/auth/AuthBackground";
+import { authService } from "../services/authService";
+import { useAuthStore } from "../store/authStore";
 
 export default function Login() {
   const navigate = useNavigate();
+  const setUser = useAuthStore((s) => s.setUser);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [apiError, setApiError] = useState("");
   const [errors, setErrors] = useState({
     email: "",
     password: "",
   });
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setApiError("");
 
     const nextErrors = {
       email: "",
@@ -39,7 +46,19 @@ export default function Login() {
     setErrors(nextErrors);
 
     if (!nextErrors.email && !nextErrors.password) {
-      navigate("/dashboard");
+      setIsLoading(true);
+      try {
+        const authResponse = await authService.login({ email, password });
+        setUser(authResponse.user);
+        navigate("/dashboard");
+      } catch (err: unknown) {
+        const message =
+          (err as { response?: { data?: { message?: string } } })?.response
+            ?.data?.message ?? "Invalid email or password. Please try again.";
+        setApiError(message);
+      } finally {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -157,11 +176,21 @@ export default function Login() {
             </span>
           </div>
 
+          {apiError && (
+            <p role="alert" className="rounded-xl bg-red-500/10 px-4 py-3 text-xs text-red-400 border border-red-400/20">
+              {apiError}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500 px-5 py-3.5 text-sm font-semibold text-white shadow-[0_0_30px_rgba(99,102,241,0.18)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_40px_rgba(99,102,241,0.32)]"
+            disabled={isLoading}
+            className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500 px-5 py-3.5 text-sm font-semibold text-white shadow-[0_0_30px_rgba(99,102,241,0.18)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_40px_rgba(99,102,241,0.32)] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0"
           >
-            Sign In
+            {isLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : null}
+            {isLoading ? "Signing in…" : "Sign In"}
           </button>
         </form>
 

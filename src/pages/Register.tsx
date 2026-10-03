@@ -1,19 +1,25 @@
 import { motion } from "framer-motion";
-import { Check, Eye, EyeOff, LockKeyhole, Mail, Sparkles, User } from "lucide-react";
+import { Check, Eye, EyeOff, Loader2, LockKeyhole, Mail, Sparkles, User } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import AuthBackground from "../components/auth/AuthBackground";
 import Logo from "../components/navbar/Logo";
+import { authService } from "../services/authService";
+import { useAuthStore } from "../store/authStore";
 
 export default function Register() {
   const navigate = useNavigate();
+  const setUser = useAuthStore((s) => s.setUser);
+
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [apiError, setApiError] = useState("");
   const [errors, setErrors] = useState({
     fullName: "",
     email: "",
@@ -21,8 +27,9 @@ export default function Register() {
     confirmPassword: "",
   });
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setApiError("");
 
     const nextErrors = {
       fullName: fullName.trim() ? "" : "Full name is required.",
@@ -39,8 +46,8 @@ export default function Register() {
 
     if (!password) {
       nextErrors.password = "Password is required.";
-    } else if (password.length < 6) {
-      nextErrors.password = "Password must be at least 6 characters.";
+    } else if (password.length < 8) {
+      nextErrors.password = "Password must be at least 8 characters.";
     }
 
     if (!confirmPassword) {
@@ -52,7 +59,26 @@ export default function Register() {
     setErrors(nextErrors);
 
     if (Object.values(nextErrors).every((error) => !error)) {
-      navigate("/dashboard");
+      setIsLoading(true);
+      try {
+        // Backend RegisterRequest uses `username` (not fullName).
+        // We use the full name value as the username.
+        const authResponse = await authService.register({
+          username: fullName.trim(),
+          email,
+          password,
+        });
+        setUser(authResponse.user);
+        navigate("/dashboard");
+      } catch (err: unknown) {
+        const message =
+          (err as { response?: { data?: { message?: string } } })?.response
+            ?.data?.message ??
+          "Registration failed. Please check your details and try again.";
+        setApiError(message);
+      } finally {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -133,12 +159,23 @@ export default function Register() {
             error={errors.confirmPassword}
           />
 
+          {apiError && (
+            <p role="alert" className="rounded-xl bg-red-500/10 px-4 py-3 text-xs text-red-400 border border-red-400/20">
+              {apiError}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="group mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500 px-5 py-3.5 text-sm font-semibold text-white shadow-[0_0_30px_rgba(99,102,241,0.18)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_40px_rgba(99,102,241,0.32)] active:scale-[0.99]"
+            disabled={isLoading}
+            className="group mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500 px-5 py-3.5 text-sm font-semibold text-white shadow-[0_0_30px_rgba(99,102,241,0.18)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_40px_rgba(99,102,241,0.32)] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0"
           >
-            <Check className="h-4 w-4" />
-            Create Account
+            {isLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Check className="h-4 w-4" />
+            )}
+            {isLoading ? "Creating Account…" : "Create Account"}
           </button>
         </form>
 

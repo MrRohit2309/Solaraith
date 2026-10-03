@@ -8,6 +8,7 @@ import {
   Code2,
   Database,
   Globe,
+  Loader2,
   Rocket,
   Server,
   ShieldCheck,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { projectService } from "../../services/projectService";
 
 const projectTypes = [
   "Web Application",
@@ -130,19 +132,37 @@ export default function NewProject() {
   const [backend, setBackend] = useState(backendOptions[0]);
   const [database, setDatabase] = useState(databaseOptions[0]);
   const [generated, setGenerated] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [apiError, setApiError] = useState("");
 
   const canGenerate =
     projectName.trim().length > 2 &&
     description.trim().length > 10;
 
-  const handleGenerate = () => {
-    if (!canGenerate) return;
+  const handleGenerate = async () => {
+    if (!canGenerate || isCreating) return;
+    setApiError("");
+    setIsCreating(true);
 
-    setGenerated(true);
+    try {
+      await projectService.createProject({
+        name: projectName.trim(),
+        description: description.trim(),
+      });
 
-    setTimeout(() => {
-      navigate("/dashboard/project");
-    }, 900);
+      setGenerated(true);
+
+      setTimeout(() => {
+        navigate("/dashboard/project");
+      }, 900);
+    } catch (err: unknown) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response
+          ?.data?.message ?? "Failed to create project. Please try again.";
+      setApiError(message);
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   return (
@@ -368,24 +388,38 @@ export default function NewProject() {
             <div className="mt-7 border-t border-[var(--border)] pt-6">
               <button
                 type="button"
-                disabled={!canGenerate}
+                disabled={!canGenerate || isCreating}
                 onClick={handleGenerate}
                 className={`group flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold transition-all duration-300 ${
-                  canGenerate
+                  canGenerate && !isCreating
                     ? "bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500 text-white shadow-[0_0_35px_rgba(99,102,241,0.2)] hover:-translate-y-0.5 hover:shadow-[0_0_45px_rgba(99,102,241,0.35)]"
                     : "cursor-not-allowed bg-slate-200 text-slate-400 dark:bg-white/[0.06] dark:text-white/25"
                 }`}
               >
-                <Sparkles className="h-4 w-4" />
+                {isCreating ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
 
-                {generated
+                {isCreating
+                  ? "Creating Project…"
+                  : generated
                   ? "Project Generation Started"
                   : "Generate Project"}
 
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                {!isCreating && (
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                )}
               </button>
 
-              {!canGenerate && (
+              {apiError && (
+                <p role="alert" className="mt-3 rounded-xl bg-red-500/10 px-4 py-3 text-xs text-red-400 border border-red-400/20">
+                  {apiError}
+                </p>
+              )}
+
+              {!canGenerate && !apiError && (
                 <p className="mt-3 text-center text-[10px] text-[var(--subtle-foreground)]">
                   Enter a project name and a detailed description to
                   continue.

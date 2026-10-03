@@ -1,6 +1,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect } from "react";
 import { useDashboardStore } from "../../store/dashboardStore";
+import { useAuthStore } from "../../store/authStore";
 
 import {
   Activity,
@@ -37,12 +38,14 @@ export default function Dashboard() {
   const activities = useDashboardStore((state) => state.activities);
   const selectedAgent = useDashboardStore((state) => state.selectedAgent);
   const selectAgent = useDashboardStore((state) => state.selectAgent);
+  const user = useAuthStore((s) => s.user);
 
   // Subscribe to simulation loop
   useEffect(() => {
     const unsubscribe = useDashboardStore.getState().startSimulation();
     return () => unsubscribe();
   }, []);
+
 
   return (
     <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] pb-12">
@@ -106,7 +109,7 @@ export default function Dashboard() {
                 </div>
 
                 <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl text-[var(--foreground)]">
-                  Welcome back.
+                  {user ? `Welcome back, ${user.username}.` : "Welcome back."}
                 </h1>
 
                 <p className="mt-2 text-sm text-[var(--muted-foreground)] sm:text-base">
