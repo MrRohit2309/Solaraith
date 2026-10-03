@@ -1,19 +1,34 @@
 import { motion } from "framer-motion";
-import { Check, Eye, EyeOff, LockKeyhole, Mail, Sparkles, User } from "lucide-react";
+import {
+  Check,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  Mail,
+  Sparkles,
+  User,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import AuthBackground from "../components/auth/AuthBackground";
 import Logo from "../components/navbar/Logo";
+import { register } from "../services/authService";
 
 export default function Register() {
   const navigate = useNavigate();
+
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const [loading, setLoading] = useState(false);
+  const [serverError, setServerError] = useState("");
+
   const [errors, setErrors] = useState({
     fullName: "",
     email: "",
@@ -21,7 +36,7 @@ export default function Register() {
     confirmPassword: "",
   });
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const nextErrors = {
@@ -39,8 +54,8 @@ export default function Register() {
 
     if (!password) {
       nextErrors.password = "Password is required.";
-    } else if (password.length < 6) {
-      nextErrors.password = "Password must be at least 6 characters.";
+    } else if (password.length < 8) {
+      nextErrors.password = "Password must be at least 8 characters.";
     }
 
     if (!confirmPassword) {
@@ -50,9 +65,30 @@ export default function Register() {
     }
 
     setErrors(nextErrors);
+    setServerError("");
 
-    if (Object.values(nextErrors).every((error) => !error)) {
+    if (Object.values(nextErrors).some(Boolean)) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      await register({
+        username: fullName.trim(),
+        email: email.trim(),
+        password,
+      });
+
       navigate("/dashboard");
+    } catch (error: any) {
+      const message =
+        error?.response?.data?.message ||
+        "Unable to create your account. Please try again.";
+
+      setServerError(message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -129,16 +165,25 @@ export default function Register() {
             value={confirmPassword}
             onChange={setConfirmPassword}
             visible={showConfirmPassword}
-            onToggle={() => setShowConfirmPassword((current) => !current)}
+            onToggle={() =>
+              setShowConfirmPassword((current) => !current)
+            }
             error={errors.confirmPassword}
           />
 
+          {serverError && (
+            <div className="rounded-xl border border-red-400/20 bg-red-500/5 px-4 py-3 text-sm text-red-400">
+              {serverError}
+            </div>
+          )}
+
           <button
             type="submit"
-            className="group mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500 px-5 py-3.5 text-sm font-semibold text-white shadow-[0_0_30px_rgba(99,102,241,0.18)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_40px_rgba(99,102,241,0.32)] active:scale-[0.99]"
+            disabled={loading}
+            className="group mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500 px-5 py-3.5 text-sm font-semibold text-white shadow-[0_0_30px_rgba(99,102,241,0.18)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_40px_rgba(99,102,241,0.32)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Check className="h-4 w-4" />
-            Create Account
+            {loading ? "Creating Account..." : "Create Account"}
           </button>
         </form>
 
@@ -183,10 +228,12 @@ function Field({
       >
         {label}
       </label>
+
       <div className="relative">
         <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]">
           {icon}
         </span>
+
         <input
           id={id}
           type={type}
@@ -197,6 +244,7 @@ function Field({
           className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-hover)] px-4 pl-11 text-sm text-[var(--foreground)] outline-none transition-all placeholder:text-[var(--subtle-foreground)] focus:border-indigo-400/40 focus:ring-2 focus:ring-indigo-500/10"
         />
       </div>
+
       {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
     </div>
   );
@@ -229,8 +277,10 @@ function PasswordField({
       >
         {label}
       </label>
+
       <div className="relative">
         <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
+
         <input
           id={id}
           type={visible ? "text" : "password"}
@@ -240,15 +290,25 @@ function PasswordField({
           aria-invalid={Boolean(error)}
           className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-hover)] px-4 pl-11 pr-11 text-sm text-[var(--foreground)] outline-none transition-all placeholder:text-[var(--subtle-foreground)] focus:border-indigo-400/40 focus:ring-2 focus:ring-indigo-500/10"
         />
+
         <button
           type="button"
           onClick={onToggle}
-          aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-label={
+            visible
+              ? `Hide ${label.toLowerCase()}`
+              : `Show ${label.toLowerCase()}`
+          }
           className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--muted-foreground)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--foreground)]"
         >
-          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          {visible ? (
+            <EyeOff className="h-4 w-4" />
+          ) : (
+            <Eye className="h-4 w-4" />
+          )}
         </button>
       </div>
+
       {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
     </div>
   );

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { createProject } from "../../services/projectService";
 
 const projectTypes = [
   "Web Application",
@@ -129,20 +130,44 @@ export default function NewProject() {
   const [frontend, setFrontend] = useState(frontendOptions[0]);
   const [backend, setBackend] = useState(backendOptions[0]);
   const [database, setDatabase] = useState(databaseOptions[0]);
+
   const [generated, setGenerated] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [error, setError] = useState("");
 
   const canGenerate =
     projectName.trim().length > 2 &&
     description.trim().length > 10;
 
-  const handleGenerate = () => {
-    if (!canGenerate) return;
+  const handleGenerate = async () => {
+    if (!canGenerate || isGenerating) {
+      return;
+    }
 
-    setGenerated(true);
+    setIsGenerating(true);
+    setError("");
 
-    setTimeout(() => {
-      navigate("/dashboard/project");
-    }, 900);
+    try {
+      await createProject({
+        name: projectName.trim(),
+        description: description.trim(),
+      });
+
+      setGenerated(true);
+
+      setTimeout(() => {
+        navigate("/dashboard/project");
+      }, 900);
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Failed to create project.";
+
+      setError(message);
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   return (
@@ -179,6 +204,7 @@ export default function NewProject() {
 
           <div className="flex items-center gap-2 rounded-full border border-emerald-400/15 bg-emerald-400/[0.06] px-3 py-1.5">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+
             <span className="text-[10px] font-medium text-emerald-500">
               AI Core Online
             </span>
@@ -248,7 +274,10 @@ export default function NewProject() {
 
                   <input
                     value={projectName}
-                    onChange={(e) => setProjectName(e.target.value)}
+                    onChange={(e) => {
+                      setProjectName(e.target.value);
+                      setError("");
+                    }}
                     placeholder="e.g. Internship Management System"
                     className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--subtle-foreground)] transition-all focus:border-indigo-400/40 focus:ring-2 focus:ring-indigo-500/10"
                   />
@@ -268,7 +297,10 @@ export default function NewProject() {
 
                   <textarea
                     value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    onChange={(e) => {
+                      setDescription(e.target.value);
+                      setError("");
+                    }}
                     rows={7}
                     placeholder="Describe the application you want to build. Include its purpose, main users, important features, integrations, and technical requirements..."
                     className="w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm leading-6 text-[var(--foreground)] outline-none placeholder:text-[var(--subtle-foreground)] transition-all focus:border-indigo-400/40 focus:ring-2 focus:ring-indigo-500/10"
@@ -281,9 +313,12 @@ export default function NewProject() {
                       setProjectName(
                         "AI Internship Management System",
                       );
+
                       setDescription(
                         "Build an AI-powered internship management platform where students can discover internships, companies can post opportunities, and administrators can manage applications. Include authentication, student profiles, internship recommendations, application tracking, notifications, dashboards, and a PostgreSQL database.",
                       );
+
+                      setError("");
                     }}
                     className="mt-2 text-[10px] text-indigo-500 transition-colors hover:text-indigo-400"
                   >
@@ -368,10 +403,10 @@ export default function NewProject() {
             <div className="mt-7 border-t border-[var(--border)] pt-6">
               <button
                 type="button"
-                disabled={!canGenerate}
+                disabled={!canGenerate || isGenerating}
                 onClick={handleGenerate}
                 className={`group flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold transition-all duration-300 ${
-                  canGenerate
+                  canGenerate && !isGenerating
                     ? "bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500 text-white shadow-[0_0_35px_rgba(99,102,241,0.2)] hover:-translate-y-0.5 hover:shadow-[0_0_45px_rgba(99,102,241,0.35)]"
                     : "cursor-not-allowed bg-slate-200 text-slate-400 dark:bg-white/[0.06] dark:text-white/25"
                 }`}
@@ -380,10 +415,19 @@ export default function NewProject() {
 
                 {generated
                   ? "Project Generation Started"
-                  : "Generate Project"}
+                  : isGenerating
+                    ? "Creating Project..."
+                    : "Generate Project"}
 
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </button>
+
+              {/* Backend Error */}
+              {error && (
+                <p className="mt-3 text-center text-xs text-red-500">
+                  {error}
+                </p>
+              )}
 
               {!canGenerate && (
                 <p className="mt-3 text-center text-[10px] text-[var(--subtle-foreground)]">

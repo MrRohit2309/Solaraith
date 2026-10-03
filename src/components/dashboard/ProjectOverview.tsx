@@ -1,6 +1,24 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+
 import { useDashboardStore } from "../../store/dashboardStore";
+
+import { getProjects } from "../../services/projectService";
+
+import {
+  getWorkflowTasks,
+  getWorkflows,
+} from "../../services/workflowService";
+
+import type { Project as ApiProject } from "../../types/project";
+
+import type {
+  WorkflowRun,
+  WorkflowTask,
+  TaskStage,
+  TaskStatus,
+} from "../../types/workflow";
+
 import {
   Activity,
   ArrowRight,
@@ -13,101 +31,710 @@ import {
   ShieldCheck,
   TestTube2,
 } from "lucide-react";
+
 import { Link } from "react-router-dom";
 
-export default function ProjectOverview() {
-  const stats = useDashboardStore((state) => state.stats);
-  const project = useDashboardStore((state) => state.projects[0]); // AI Learning Platform
-  const agents = useDashboardStore((state) => state.agents);
-  const activities = useDashboardStore((state) => state.activities);
+type DisplayStatus =
+  | "Draft"
+  | "Building"
+  | "Testing"
+  | "Completed"
+  | "Failed";
 
-  // Subscribe to simulation loop
+interface DisplayProject {
+  id: string;
+  name: string;
+  description: string;
+  status: DisplayStatus;
+  progress: number;
+}
+
+function mapProjectStatus(
+  status: ApiProject["status"],
+): DisplayStatus {
+  switch (status) {
+    case "DRAFT":
+      return "Draft";
+
+    case "PLANNING":
+    case "BUILDING":
+      return "Building";
+
+    case "TESTING":
+      return "Testing";
+
+    case "COMPLETED":
+      return "Completed";
+
+    case "FAILED":
+      return "Failed";
+
+    default:
+      return "Draft";
+  }
+}
+
+function getInitialProgress(
+  status: ApiProject["status"],
+): number {
+  switch (status) {
+    case "DRAFT":
+      return 0;
+
+    case "PLANNING":
+      return 10;
+
+    case "BUILDING":
+      return 50;
+
+    case "TESTING":
+      return 80;
+
+    case "COMPLETED":
+      return 100;
+
+    case "FAILED":
+      return 0;
+
+    default:
+      return 0;
+  }
+}
+
+function mapWorkflowStatus(
+  status: WorkflowRun["status"],
+): DisplayStatus {
+  switch (status) {
+    case "PENDING":
+      return "Draft";
+
+    case "RUNNING":
+      return "Building";
+
+    case "COMPLETED":
+      return "Completed";
+
+    case "FAILED":
+    case "CANCELLED":
+      return "Failed";
+
+    default:
+      return "Draft";
+  }
+}
+
+/**
+ * Calculate real workflow progress from WorkflowTask records.
+ *
+ * COMPLETED = 100% of one task
+ * RUNNING   = 50% of one task
+ * WAITING   = 0%
+ * FAILED    = 0%
+ */
+function getTaskProgress(
+  tasks: WorkflowTask[],
+): number {
+  if (tasks.length === 0) {
+    return 0;
+  }
+
+  const completedWeight = tasks.reduce(
+    (total, task) => {
+      if (task.status === "COMPLETED") {
+        return total + 1;
+      }
+
+      if (task.status === "RUNNING") {
+        return total + 0.5;
+      }
+
+      return total;
+    },
+    0,
+  );
+
+  return Math.round(
+    (completedWeight / tasks.length) * 100,
+  );
+}
+
+function getWorkflowProgress(
+  workflow: WorkflowRun | null,
+  tasks: WorkflowTask[],
+): number {
+  if (tasks.length > 0) {
+    return getTaskProgress(tasks);
+  }
+
+  if (!workflow) {
+    return 0;
+  }
+
+  switch (workflow.status) {
+    case "PENDING":
+      return 0;
+
+    case "RUNNING":
+      return 50;
+
+    case "COMPLETED":
+      return 100;
+
+    case "FAILED":
+    case "CANCELLED":
+      return 0;
+
+    default:
+      return 0;
+  }
+}
+
+function mapTaskStatus(
+  status: TaskStatus,
+): "Queued" | "Running" | "Completed" | "Failed" {
+  switch (status) {
+    case "WAITING":
+      return "Queued";
+
+    case "RUNNING":
+      return "Running";
+
+    case "COMPLETED":
+      return "Completed";
+
+    case "FAILED":
+      return "Failed";
+
+    default:
+      return "Queued";
+  }
+}
+
+function getTaskDescription(
+  stage: TaskStage,
+  status: TaskStatus,
+): string {
+  if (status === "COMPLETED") {
+    return `${getStageLabel(stage)} completed successfully`;
+  }
+
+  if (status === "RUNNING") {
+    switch (stage) {
+      case "REQUIREMENT":
+        return "Analyzing project requirements";
+
+      case "ARCHITECTURE":
+        return "Generating system architecture";
+
+      case "FRONTEND":
+        return "Generating frontend application";
+
+      case "BACKEND":
+        return "Generating backend services and APIs";
+
+      case "DATABASE":
+        return "Designing PostgreSQL database schema";
+
+      case "TESTING":
+        return "Running automated integration tests";
+
+      case "CODE_REVIEW":
+        return "Reviewing generated source code";
+
+      case "DEVOPS":
+        return "Preparing deployment configuration";
+
+      default:
+        return "Agent is processing this stage";
+    }
+  }
+
+  if (status === "FAILED") {
+    return `${getStageLabel(stage)} failed`;
+  }
+
+  switch (stage) {
+    case "REQUIREMENT":
+      return "Project requirements awaiting analysis";
+
+    case "ARCHITECTURE":
+      return "System architecture awaiting generation";
+
+    case "FRONTEND":
+      return "Frontend generation awaiting execution";
+
+    case "BACKEND":
+      return "Backend API generation awaiting execution";
+
+    case "DATABASE":
+      return "Database schema generation awaiting execution";
+
+    case "TESTING":
+      return "Automated testing awaiting execution";
+
+    case "CODE_REVIEW":
+      return "Code review awaiting execution";
+
+    case "DEVOPS":
+      return "Deployment configuration awaiting execution";
+
+    default:
+      return "Waiting for workflow execution";
+  }
+}
+
+function getStageLabel(
+  stage: TaskStage,
+): string {
+  switch (stage) {
+    case "REQUIREMENT":
+      return "Requirements";
+
+    case "ARCHITECTURE":
+      return "Architecture";
+
+    case "FRONTEND":
+      return "Frontend";
+
+    case "BACKEND":
+      return "Backend";
+
+    case "DATABASE":
+      return "Database";
+
+    case "TESTING":
+      return "Testing";
+
+    case "CODE_REVIEW":
+      return "Code Review";
+
+    case "DEVOPS":
+      return "DevOps";
+
+    default:
+      return stage;
+  }
+}
+
+function getStageIcon(stage: TaskStage) {
+  switch (stage) {
+    case "REQUIREMENT":
+      return CheckCircle2;
+
+    case "ARCHITECTURE":
+      return GitBranch;
+
+    case "FRONTEND":
+      return Code2;
+
+    case "BACKEND":
+      return Code2;
+
+    case "DATABASE":
+      return Database;
+
+    case "TESTING":
+      return TestTube2;
+
+    case "CODE_REVIEW":
+      return ShieldCheck;
+
+    case "DEVOPS":
+      return Rocket;
+
+    default:
+      return Activity;
+  }
+}
+
+export default function ProjectOverview() {
+  const stats = useDashboardStore(
+    (state) => state.stats,
+  );
+
+  const activities = useDashboardStore(
+    (state) => state.activities,
+  );
+
+  const [project, setProject] =
+    useState<DisplayProject | null>(null);
+
+  const [workflow, setWorkflow] =
+    useState<WorkflowRun | null>(null);
+
+  const [tasks, setTasks] = useState<WorkflowTask[]>(
+    [],
+  );
+
+  const [isLoadingProject, setIsLoadingProject] =
+    useState(true);
+
+  const [projectError, setProjectError] =
+    useState("");
+
+  /**
+   * Keep the existing dashboard simulation alive for
+   * statistics and recent activity.
+   *
+   * The engineering pipeline itself does NOT use the
+   * simulated agent state anymore.
+   */
   useEffect(() => {
-    const unsubscribe = useDashboardStore.getState().startSimulation();
+    const unsubscribe = useDashboardStore
+      .getState()
+      .startSimulation();
+
     return () => unsubscribe();
   }, []);
 
-  const getPipelineStatus = (agentId: string) => {
-    const agent = agents.find((a) => a.id === agentId);
-    if (!agent) return "Queued";
-    if (
-      agent.status === "Completed" ||
-      agent.status === "Passed" ||
-      agent.status === "Deployed"
-    ) {
-      return "Completed";
+  /**
+   * Load the authenticated user's real project,
+   * latest WorkflowRun and its real WorkflowTask records.
+   */
+  useEffect(() => {
+    let mounted = true;
+
+    const loadProjectAndWorkflow = async () => {
+      setIsLoadingProject(true);
+      setProjectError("");
+
+      try {
+        const projects = await getProjects();
+
+        if (!mounted) {
+          return;
+        }
+
+        if (!projects.length) {
+          setProject(null);
+          setWorkflow(null);
+          setTasks([]);
+          setProjectError("No projects found.");
+          return;
+        }
+
+        /*
+         * For now the overview displays the first real
+         * project returned by the authenticated user's
+         * Project API.
+         */
+        const backendProject = projects[0];
+
+        let backendWorkflow: WorkflowRun | null =
+          null;
+
+        let backendTasks: WorkflowTask[] = [];
+
+        try {
+          const workflows = await getWorkflows(
+            backendProject.id,
+          );
+
+          if (workflows.length > 0) {
+            /*
+             * Use the most recently updated workflow.
+             */
+            backendWorkflow = [...workflows].sort(
+              (a, b) =>
+                new Date(b.updatedAt).getTime() -
+                new Date(a.updatedAt).getTime(),
+            )[0];
+
+            /*
+             * Load the actual WorkflowTask records.
+             */
+            backendTasks = await getWorkflowTasks(
+              backendProject.id,
+              backendWorkflow.id,
+            );
+          }
+        } catch (workflowError) {
+          console.error(
+            "Failed to load workflow/tasks:",
+            workflowError,
+          );
+        }
+
+        if (!mounted) {
+          return;
+        }
+
+        setWorkflow(backendWorkflow);
+        setTasks(backendTasks);
+
+        const displayStatus = backendWorkflow
+          ? mapWorkflowStatus(backendWorkflow.status)
+          : mapProjectStatus(backendProject.status);
+
+        const progress = getWorkflowProgress(
+          backendWorkflow,
+          backendTasks,
+        );
+
+        setProject({
+          id: backendProject.id,
+          name: backendProject.name,
+          description:
+            backendProject.description ||
+            "No project description available.",
+          status: displayStatus,
+          progress:
+            backendWorkflow || backendTasks.length > 0
+              ? progress
+              : getInitialProgress(
+                  backendProject.status,
+                ),
+        });
+      } catch (error) {
+        if (!mounted) {
+          return;
+        }
+
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Failed to load project.";
+
+        setProjectError(message);
+      } finally {
+        if (mounted) {
+          setIsLoadingProject(false);
+        }
+      }
+    };
+
+    loadProjectAndWorkflow();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  /**
+   * Poll the real WorkflowRun and WorkflowTask records.
+   *
+   * This allows the UI to update when an agent changes
+   * a task from WAITING -> RUNNING -> COMPLETED.
+   */
+  useEffect(() => {
+    if (!project?.id) {
+      return;
     }
-    if (agent.status === "Waiting") {
-      return "Queued";
-    }
-    return "Running";
+
+    let cancelled = false;
+
+    const refreshWorkflow = async () => {
+      try {
+        const workflows = await getWorkflows(
+          project.id,
+        );
+
+        if (cancelled || workflows.length === 0) {
+          return;
+        }
+
+        const latestWorkflow = [...workflows].sort(
+          (a, b) =>
+            new Date(b.updatedAt).getTime() -
+            new Date(a.updatedAt).getTime(),
+        )[0];
+
+        if (cancelled) {
+          return;
+        }
+
+        let latestTasks: WorkflowTask[] = [];
+
+        try {
+          latestTasks = await getWorkflowTasks(
+            project.id,
+            latestWorkflow.id,
+          );
+        } catch (taskError) {
+          console.error(
+            "Failed to refresh workflow tasks:",
+            taskError,
+          );
+        }
+
+        if (cancelled) {
+          return;
+        }
+
+        setWorkflow(latestWorkflow);
+        setTasks(latestTasks);
+
+        setProject((current) => {
+          if (!current) {
+            return current;
+          }
+
+          return {
+            ...current,
+            status: mapWorkflowStatus(
+              latestWorkflow.status,
+            ),
+            progress: getWorkflowProgress(
+              latestWorkflow,
+              latestTasks,
+            ),
+          };
+        });
+      } catch (error) {
+        console.error(
+          "Failed to refresh workflow:",
+          error,
+        );
+      }
+    };
+
+    const intervalId = window.setInterval(
+      refreshWorkflow,
+      5000,
+    );
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [project?.id]);
+
+  /**
+   * Find a real WorkflowTask by stage.
+   */
+  const getTaskForStage = (
+    stage: TaskStage,
+  ): WorkflowTask | undefined => {
+    return tasks.find(
+      (task) => task.stage === stage,
+    );
   };
 
-  const getPipelineDescription = (agentId: string, defaultDesc: string) => {
-    const agent = agents.find((a) => a.id === agentId);
-    if (!agent) return defaultDesc;
-    if (
-      agent.status === "Completed" ||
-      agent.status === "Passed" ||
-      agent.status === "Deployed"
-    ) {
-      return `${agent.name} completed successfully`;
-    }
-    if (agent.status === "Waiting") {
-      return defaultDesc;
-    }
-    return agent.currentTask; // Show active task details
-  };
-
+  /**
+   * Build the pipeline entirely from real backend tasks.
+   */
   const pipeline = [
     {
-      name: "Requirements",
-      description: "Project requirements analyzed",
+      stage: "REQUIREMENT" as TaskStage,
       icon: CheckCircle2,
-      status: "Completed",
     },
     {
-      name: "Architecture",
-      description: getPipelineDescription("architecture", "System architecture generated"),
+      stage: "ARCHITECTURE" as TaskStage,
       icon: GitBranch,
-      status: getPipelineStatus("architecture"),
     },
     {
-      name: "Database",
-      description: getPipelineDescription("database", "Database schema being designed"),
-      icon: Database,
-      status: getPipelineStatus("database"),
-    },
-    {
-      name: "Backend",
-      description: getPipelineDescription("backend", "REST APIs generation in progress"),
+      stage: "FRONTEND" as TaskStage,
       icon: Code2,
-      status: getPipelineStatus("backend"),
     },
     {
-      name: "Testing",
-      description: getPipelineDescription("testing", "Automated integration testing"),
+      stage: "BACKEND" as TaskStage,
+      icon: Code2,
+    },
+    {
+      stage: "DATABASE" as TaskStage,
+      icon: Database,
+    },
+    {
+      stage: "TESTING" as TaskStage,
       icon: TestTube2,
-      status: getPipelineStatus("testing"),
     },
     {
-      name: "Security",
-      description: getPipelineDescription("security", "Security scanning and audit checks"),
+      stage: "CODE_REVIEW" as TaskStage,
       icon: ShieldCheck,
-      status: getPipelineStatus("security"),
     },
     {
-      name: "Deployment",
-      description: getPipelineDescription("deployment", "Production environment deployment"),
+      stage: "DEVOPS" as TaskStage,
       icon: Rocket,
-      status: getPipelineStatus("deployment"),
     },
-  ];
+  ].map((stageConfig) => {
+    const task = getTaskForStage(
+      stageConfig.stage,
+    );
+
+    const status: TaskStatus =
+      task?.status ?? "WAITING";
+
+    return {
+      name: getStageLabel(stageConfig.stage),
+      description: getTaskDescription(
+        stageConfig.stage,
+        status,
+      ),
+      icon:
+        stageConfig.icon ||
+        getStageIcon(stageConfig.stage),
+      status: mapTaskStatus(status),
+    };
+  });
+
+  /**
+   * Loading state.
+   */
+  if (isLoadingProject) {
+    return (
+      <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] pb-12">
+        <div className="relative mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:py-10">
+          <div className="animate-pulse">
+            <div className="h-6 w-40 rounded-full bg-[var(--surface-hover)]" />
+
+            <div className="mt-5 h-10 w-80 rounded-lg bg-[var(--surface-hover)]" />
+
+            <div className="mt-3 h-5 w-[500px] max-w-full rounded-lg bg-[var(--surface-hover)]" />
+
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[1, 2, 3, 4].map((item) => (
+                <div
+                  key={item}
+                  className="h-32 rounded-2xl border border-[var(--border)] bg-[var(--surface)]"
+                />
+              ))}
+            </div>
+
+            <div className="mt-6 h-[500px] rounded-3xl border border-[var(--border)] bg-[var(--surface)]" />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  /**
+   * Error / no project state.
+   */
+  if (!project) {
+    return (
+      <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] pb-12">
+        <div className="relative mx-auto flex min-h-[70vh] max-w-7xl items-center justify-center px-5 sm:px-8">
+          <div className="w-full max-w-lg rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center shadow-[0_20px_70px_var(--shadow)]">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-500/10 text-red-500">
+              <Activity className="h-5 w-5" />
+            </div>
+
+            <h1 className="mt-5 text-xl font-semibold">
+              Unable to load project
+            </h1>
+
+            <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+              {projectError ||
+                "No project is available."}
+            </p>
+
+            <Link
+              to="/dashboard"
+              className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500 px-5 py-3 text-sm font-semibold text-white"
+            >
+              Back to Dashboard
+
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] pb-12">
       <div className="relative mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:py-10">
-
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -146,10 +773,11 @@ export default function ProjectOverview() {
               "
             >
               <Activity className="h-3.5 w-3.5" />
+
               Project Overview
             </div>
 
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl text-[var(--foreground)]">
+            <h1 className="text-3xl font-semibold tracking-tight text-[var(--foreground)] sm:text-4xl">
               {project.name}
             </h1>
 
@@ -184,6 +812,7 @@ export default function ProjectOverview() {
             "
           >
             Open Command Center
+
             <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
           </Link>
         </motion.div>
@@ -194,7 +823,13 @@ export default function ProjectOverview() {
             icon={Activity}
             label="Status"
             value={project.status}
-            detail="AI team working"
+            detail={
+              workflow
+                ? `Workflow: ${workflow.status}`
+                : project.status === "Draft"
+                  ? "Ready for AI workflow"
+                  : "AI team working"
+            }
             delay={0.05}
           />
 
@@ -202,7 +837,13 @@ export default function ProjectOverview() {
             icon={CheckCircle2}
             label="Progress"
             value={`${project.progress}%`}
-            detail="Overall completion"
+            detail={
+              tasks.length > 0
+                ? "Real workflow task state"
+                : workflow
+                  ? "Real workflow state"
+                  : "Current project state"
+            }
             delay={0.1}
           />
 
@@ -217,15 +858,22 @@ export default function ProjectOverview() {
           <StatCard
             icon={Rocket}
             label="Deployment"
-            value={project.progress === 100 ? "Active" : "Pending"}
-            detail={project.progress === 100 ? "Live on cluster" : "Awaiting validation"}
+            value={
+              project.status === "Completed"
+                ? "Active"
+                : "Pending"
+            }
+            detail={
+              project.status === "Completed"
+                ? "Live on cluster"
+                : "Awaiting validation"
+            }
             delay={0.2}
           />
         </div>
 
         {/* Main Grid */}
         <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-
           {/* Engineering Pipeline */}
           <motion.section
             initial={{ opacity: 0, y: 25 }}
@@ -278,7 +926,9 @@ export default function ProjectOverview() {
             <div className="mt-6">
               <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-hover)]">
                 <motion.div
-                  animate={{ width: `${project.progress}%` }}
+                  animate={{
+                    width: `${project.progress}%`,
+                  }}
                   transition={{
                     duration: 0.5,
                     ease: "easeOut",
@@ -295,18 +945,52 @@ export default function ProjectOverview() {
               </div>
             </div>
 
-            {/* Pipeline Items */}
+            {/* Real Workflow Status */}
+            {workflow && (
+              <div className="mt-4 rounded-xl border border-indigo-400/15 bg-indigo-400/[0.04] px-4 py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-indigo-400">
+                      Backend Workflow
+                    </p>
+
+                    <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                      WorkflowRun is connected to this project.
+                    </p>
+                  </div>
+
+                  <span className="rounded-full bg-indigo-400/10 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wider text-indigo-400">
+                    {workflow.status}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Real WorkflowTask Pipeline */}
             <div className="mt-6 space-y-3">
               {pipeline.map((item, index) => {
                 const Icon = item.icon;
-                const completed = item.status === "Completed";
-                const running = item.status === "Running";
+
+                const completed =
+                  item.status === "Completed";
+
+                const running =
+                  item.status === "Running";
+
+                const failed =
+                  item.status === "Failed";
 
                 return (
                   <motion.div
                     key={item.name}
-                    initial={{ opacity: 0, x: -15 }}
-                    animate={{ opacity: 1, x: 0 }}
+                    initial={{
+                      opacity: 0,
+                      x: -15,
+                    }}
+                    animate={{
+                      opacity: 1,
+                      x: 0,
+                    }}
                     transition={{
                       duration: 0.4,
                       delay: 0.25 + index * 0.06,
@@ -357,11 +1041,19 @@ export default function ProjectOverview() {
                             ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-500"
                             : running
                               ? "border-indigo-400/20 bg-indigo-400/10 text-indigo-500 ring-1 ring-indigo-500/25"
-                              : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)]"
+                              : failed
+                                ? "border-red-400/20 bg-red-400/10 text-red-500"
+                                : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)]"
                         }
                       `}
                     >
-                      <Icon className={`h-5 w-5 ${running ? 'animate-pulse' : ''}`} />
+                      <Icon
+                        className={`h-5 w-5 ${
+                          running
+                            ? "animate-pulse"
+                            : ""
+                        }`}
+                      />
                     </div>
 
                     {/* Content */}
@@ -385,7 +1077,9 @@ export default function ProjectOverview() {
                                 ? "bg-emerald-400/10 text-emerald-500"
                                 : running
                                   ? "bg-indigo-400/10 text-indigo-500"
-                                  : "bg-[var(--surface)] text-[var(--subtle-foreground)]"
+                                  : failed
+                                    ? "bg-red-400/10 text-red-500"
+                                    : "bg-[var(--surface)] text-[var(--subtle-foreground)]"
                             }
                           `}
                         >
@@ -404,6 +1098,12 @@ export default function ProjectOverview() {
 
                     {completed && (
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                    )}
+
+                    {failed && (
+                      <span className="text-xs font-semibold text-red-500">
+                        !
+                      </span>
                     )}
                   </motion.div>
                 );
@@ -461,58 +1161,76 @@ export default function ProjectOverview() {
             {/* Activity List */}
             <div className="mt-6 space-y-5">
               <AnimatePresence initial={false}>
-                {activities.slice(0, 5).map((item, index) => (
-                  <motion.div
-                    key={`${item.text}-${item.timestamp.getTime()}`}
-                    initial={{ opacity: 0, x: 10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    transition={{ duration: 0.3 }}
-                    className="relative flex gap-3"
-                  >
-                    {index !== Math.min(activities.length, 5) - 1 && (
+                {activities
+                  .slice(0, 5)
+                  .map((item, index) => (
+                    <motion.div
+                      key={`${item.text}-${item.timestamp.getTime()}`}
+                      initial={{
+                        opacity: 0,
+                        x: 10,
+                      }}
+                      animate={{
+                        opacity: 1,
+                        x: 0,
+                      }}
+                      exit={{
+                        opacity: 0,
+                        scale: 0.95,
+                      }}
+                      transition={{
+                        duration: 0.3,
+                      }}
+                      className="relative flex gap-3"
+                    >
+                      {index !==
+                        Math.min(
+                          activities.length,
+                          5,
+                        ) -
+                          1 && (
+                        <div
+                          className="
+                            absolute
+                            left-[7px]
+                            top-4
+                            h-[calc(100%+8px)]
+                            w-px
+                            bg-[var(--border)]
+                          "
+                        />
+                      )}
+
                       <div
                         className="
-                          absolute
-                          left-[7px]
-                          top-4
-                          h-[calc(100%+8px)]
-                          w-px
-                          bg-[var(--border)]
+                          relative
+                          z-10
+                          mt-1
+                          h-3.5
+                          w-3.5
+                          shrink-0
+                          rounded-full
+                          border-2
+                          border-cyan-400/30
+                          bg-[var(--background)]
                         "
-                      />
-                    )}
+                      >
+                        {index === 0 && (
+                          <span className="absolute inset-0 animate-ping rounded-full bg-cyan-400/30" />
+                        )}
+                      </div>
 
-                    <div
-                      className="
-                        relative
-                        z-10
-                        mt-1
-                        h-3.5
-                        w-3.5
-                        shrink-0
-                        rounded-full
-                        border-2
-                        border-cyan-400/30
-                        bg-[var(--background)]
-                      "
-                    >
-                      {index === 0 && (
-                        <span className="absolute inset-0 animate-ping rounded-full bg-cyan-400/30" />
-                      )}
-                    </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium leading-5 text-[var(--foreground-secondary)]">
+                          {item.text}
+                        </p>
 
-                    <div className="min-w-0">
-                      <p className="text-xs leading-5 text-[var(--foreground-secondary)] font-medium">
-                        {item.text}
-                      </p>
-
-                      <p className="mt-1 text-[9px] text-[var(--subtle-foreground)]">
-                        {item.time}
-                      </p>
-                    </div>
-                  </motion.div>
-                ))}
+                        <p className="mt-1 text-[9px] text-[var(--subtle-foreground)]">
+                          {item.time}
+                        </p>
+                      </div>
+                    </motion.div>
+                  ))}
               </AnimatePresence>
             </div>
 
@@ -533,17 +1251,33 @@ export default function ProjectOverview() {
               `}
             >
               <div className="flex items-center gap-2">
-                <CheckCircle2 className={`h-4 w-4 ${project.status === "Completed" ? "text-emerald-500" : "text-indigo-400 animate-pulse"}`} />
+                <CheckCircle2
+                  className={`h-4 w-4 ${
+                    project.status === "Completed"
+                      ? "text-emerald-500"
+                      : "animate-pulse text-indigo-400"
+                  }`}
+                />
 
-                <p className={`text-[10px] font-semibold uppercase tracking-[0.13em] ${project.status === "Completed" ? "text-emerald-500" : "text-indigo-400"}`}>
-                  {project.status === "Completed" ? "Build Finalized" : "Project Healthy"}
+                <p
+                  className={`text-[10px] font-semibold uppercase tracking-[0.13em] ${
+                    project.status === "Completed"
+                      ? "text-emerald-500"
+                      : "text-indigo-400"
+                  }`}
+                >
+                  {project.status === "Completed"
+                    ? "Build Finalized"
+                    : "Project Healthy"}
                 </p>
               </div>
 
               <p className="mt-2 text-[10px] leading-5 text-[var(--muted-foreground)]">
                 {project.status === "Completed"
                   ? "All deployment steps succeeded. Current build is active and live."
-                  : "No blocking issues detected. AI team coordinating normal workflow iterations."}
+                  : workflow
+                    ? `Current backend workflow status: ${workflow.status}.`
+                    : "No blocking issues detected. AI team coordinating normal workflow iterations."}
               </p>
             </div>
 
@@ -574,6 +1308,7 @@ export default function ProjectOverview() {
               "
             >
               View Agent Activity
+
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </motion.aside>
@@ -598,8 +1333,14 @@ function StatCard({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={{
+        opacity: 0,
+        y: 20,
+      }}
+      animate={{
+        opacity: 1,
+        y: 0,
+      }}
       transition={{
         duration: 0.5,
         delay,
@@ -632,9 +1373,17 @@ function StatCard({
 
       <motion.p
         key={value}
-        initial={{ opacity: 0.6, y: -2 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
+        initial={{
+          opacity: 0.6,
+          y: -2,
+        }}
+        animate={{
+          opacity: 1,
+          y: 0,
+        }}
+        transition={{
+          duration: 0.3,
+        }}
         className="mt-5 text-xl font-semibold tracking-tight text-[var(--foreground)]"
       >
         {value}

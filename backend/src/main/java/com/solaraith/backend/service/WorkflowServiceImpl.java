@@ -1,19 +1,22 @@
 package com.solaraith.backend.service;
 
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.solaraith.backend.dto.WorkflowResponse;
 import com.solaraith.backend.entity.Project;
+import com.solaraith.backend.entity.TaskStage;
 import com.solaraith.backend.entity.WorkflowRun;
 import com.solaraith.backend.entity.WorkflowStatus;
+import com.solaraith.backend.entity.WorkflowTask;
 import com.solaraith.backend.exception.ResourceNotFoundException;
 import com.solaraith.backend.repository.ProjectRepository;
 import com.solaraith.backend.repository.WorkflowRunRepository;
 import com.solaraith.backend.security.UserPrincipal;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
-import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 public class WorkflowServiceImpl implements WorkflowService {
@@ -38,6 +41,16 @@ public class WorkflowServiceImpl implements WorkflowService {
         Project project = getOwnedProject(projectId, userPrincipal);
 
         WorkflowRun workflowRun = new WorkflowRun(project);
+
+        /*
+         * Create one task for every engineering stage.
+         *
+         * Every task starts in WAITING state.
+         */
+        for (TaskStage stage : TaskStage.values()) {
+            WorkflowTask task = new WorkflowTask(workflowRun, stage);
+            workflowRun.getTasks().add(task);
+        }
 
         WorkflowRun saved = workflowRunRepository.save(workflowRun);
 

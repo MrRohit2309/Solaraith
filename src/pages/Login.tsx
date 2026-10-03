@@ -5,18 +5,23 @@ import { Link, useNavigate } from "react-router-dom";
 
 import Logo from "../components/navbar/Logo";
 import AuthBackground from "../components/auth/AuthBackground";
+import { login } from "../services/authService";
 
 export default function Login() {
   const navigate = useNavigate();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [serverError, setServerError] = useState("");
+  const [loading, setLoading] = useState(false);
+
   const [errors, setErrors] = useState({
     email: "",
     password: "",
   });
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const nextErrors = {
@@ -32,14 +37,34 @@ export default function Login() {
 
     if (!password) {
       nextErrors.password = "Password is required.";
-    } else if (password.length < 6) {
-      nextErrors.password = "Password must be at least 6 characters.";
+    } else if (password.length < 8) {
+      nextErrors.password = "Password must be at least 8 characters.";
     }
 
     setErrors(nextErrors);
+    setServerError("");
 
-    if (!nextErrors.email && !nextErrors.password) {
+    if (nextErrors.email || nextErrors.password) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      await login({
+        usernameOrEmail: email.trim(),
+        password,
+      });
+
       navigate("/dashboard");
+    } catch (error: any) {
+      const message =
+        error?.response?.data?.message ||
+        "Unable to sign in. Please check your credentials.";
+
+      setServerError(message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -87,6 +112,7 @@ export default function Login() {
 
             <div className="relative">
               <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
+
               <input
                 id="email"
                 name="email"
@@ -117,6 +143,7 @@ export default function Login() {
 
             <div className="relative">
               <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
+
               <input
                 id="password"
                 name="password"
@@ -130,6 +157,7 @@ export default function Login() {
                 }
                 className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-hover)] px-4 pl-11 pr-11 text-sm text-[var(--foreground)] outline-none transition-all placeholder:text-[var(--subtle-foreground)] focus:border-indigo-400/40 focus:ring-2 focus:ring-indigo-500/10"
               />
+
               <button
                 type="button"
                 onClick={() => setShowPassword((current) => !current)}
@@ -151,6 +179,12 @@ export default function Login() {
             )}
           </div>
 
+          {serverError && (
+            <div className="rounded-xl border border-red-400/20 bg-red-500/5 px-4 py-3 text-sm text-red-400">
+              {serverError}
+            </div>
+          )}
+
           <div className="flex justify-end">
             <span className="text-xs font-medium text-indigo-500">
               Forgot password?
@@ -159,9 +193,10 @@ export default function Login() {
 
           <button
             type="submit"
-            className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500 px-5 py-3.5 text-sm font-semibold text-white shadow-[0_0_30px_rgba(99,102,241,0.18)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_40px_rgba(99,102,241,0.32)]"
+            disabled={loading}
+            className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500 px-5 py-3.5 text-sm font-semibold text-white shadow-[0_0_30px_rgba(99,102,241,0.18)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_40px_rgba(99,102,241,0.32)] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Sign In
+            {loading ? "Signing In..." : "Sign In"}
           </button>
         </form>
 
