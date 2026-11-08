@@ -8,6 +8,7 @@ import { getProjects } from "../../services/projectService";
 import {
   getWorkflowTasks,
   getWorkflows,
+  startWorkflow,
 } from "../../services/workflowService";
 
 import type { Project as ApiProject } from "../../types/project";
@@ -36,10 +37,13 @@ import { Link } from "react-router-dom";
 
 type DisplayStatus =
   | "Draft"
+  | "Pending"
+  | "Running"
   | "Building"
   | "Testing"
   | "Completed"
-  | "Failed";
+  | "Failed"
+  | "Cancelled";
 
 interface DisplayProject {
   id: string;
@@ -106,10 +110,10 @@ function mapWorkflowStatus(
 ): DisplayStatus {
   switch (status) {
     case "PENDING":
-      return "Draft";
+      return "Pending";
 
     case "RUNNING":
-      return "Building";
+      return "Running";
 
     case "COMPLETED":
       return "Completed";
@@ -191,22 +195,45 @@ function getWorkflowProgress(
 
 function mapTaskStatus(
   status: TaskStatus,
-): "Queued" | "Running" | "Completed" | "Failed" {
-  switch (status) {
-    case "WAITING":
-      return "Queued";
+): TaskStatus {
+  return status;
+}
 
-    case "RUNNING":
-      return "Running";
+function getErrorStatus(error: unknown): number | undefined {
+  if (
+    error &&
+    typeof error === "object" &&
+    "status" in error &&
+    typeof error.status === "number"
+  ) {
+    return error.status;
+  }
 
-    case "COMPLETED":
-      return "Completed";
+  return undefined;
+}
 
-    case "FAILED":
-      return "Failed";
+function getUserFacingError(
+  error: unknown,
+  fallback: string,
+): string {
+  switch (getErrorStatus(error)) {
+    case 401:
+      return "Your session has expired. Please sign in again.";
+
+    case 403:
+      return "You are not authorized to access this workflow.";
+
+    case 404:
+      return "The project or workflow could not be found.";
+
+    case 409:
+      return "This workflow is already running or has already started.";
+
+    case 500:
+      return "The workflow service is temporarily unavailable. Please try again.";
 
     default:
-      return "Queued";
+      return fallback;
   }
 }
 
@@ -372,6 +399,73 @@ export default function ProjectOverview() {
   const [projectError, setProjectError] =
     useState("");
 
+  const [isStartingWorkflow, setIsStartingWorkflow] =
+    useState(false);
+
+  const refreshWorkflowData = async (
+    projectId: string,
+  ) => {
+    const workflows = await getWorkflows(projectId);
+
+    if (workflows.length === 0) {
+      setWorkflow(null);
+      setTasks([]);
+      return;
+    }
+
+    const latestWorkflow = [...workflows].sort(
+      (a, b) =>
+        new Date(b.updatedAt).getTime() -
+        new Date(a.updatedAt).getTime(),
+    )[0];
+    const latestTasks = await getWorkflowTasks(
+      projectId,
+      latestWorkflow.id,
+    );
+
+    setWorkflow(latestWorkflow);
+    setTasks(latestTasks);
+    setProject((current) => {
+      if (!current) {
+        return current;
+      }
+
+      return {
+        ...current,
+        status: mapWorkflowStatus(latestWorkflow.status),
+        progress: getWorkflowProgress(
+          latestWorkflow,
+          latestTasks,
+        ),
+      };
+    });
+  };
+
+  const handleStartWorkflow = async () => {
+    if (
+      !project ||
+      !workflow ||
+      isStartingWorkflow ||
+      workflow.status !== "PENDING"
+    ) {
+      return;
+    }
+
+    setIsStartingWorkflow(true);
+    setProjectError("");
+
+    try {
+      await startWorkflow(project.id, workflow.id);
+      await refreshWorkflowData(project.id);
+    } catch (error) {
+      setProjectError(
+        getUserFacingError(error, "Failed to start workflow."),
+      );
+    } finally {
+      setIsStartingWorkflow(false);
+    }
+  };
+
   /**
    * Keep the existing dashboard simulation alive for
    * statistics and recent activity.
@@ -418,12 +512,16 @@ export default function ProjectOverview() {
          * project returned by the authenticated user's
          * Project API.
          */
-        const backendProject = projects[0];
+        const selectedProjectId = sessionStorage.getItem(
+  "solaraith_selected_project_id",
+);
 
-        let backendWorkflow: WorkflowRun | null =
-          null;
+const backendProject =
+  projects.find((p) => p.id === selectedProjectId) ||
+  projects[0];
 
-        let backendTasks: WorkflowTask[] = [];
+let backendWorkflow: WorkflowRun | null = null;
+let backendTasks: WorkflowTask[] = [];
 
         try {
           const workflows = await getWorkflows(
@@ -490,12 +588,9 @@ export default function ProjectOverview() {
           return;
         }
 
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to load project.";
-
-        setProjectError(message);
+        setProjectError(
+          getUserFacingError(error, "Failed to load project."),
+        );
       } finally {
         if (mounted) {
           setIsLoadingProject(false);
@@ -511,17 +606,21 @@ export default function ProjectOverview() {
   }, []);
 
   /**
-   * Poll the real WorkflowRun and WorkflowTask records.
-   *
-   * This allows the UI to update when an agent changes
-   * a task from WAITING -> RUNNING -> COMPLETED.
+   * Poll the real WorkflowRun and WorkflowTask records only while the
+   * workflow is executing. A timeout scheduled after each completed refresh
+   * prevents overlapping status cycles when the API is slow.
    */
   useEffect(() => {
-    if (!project?.id) {
+    if (
+      !project?.id ||
+      !workflow ||
+      workflow.status !== "RUNNING"
+    ) {
       return;
     }
 
     let cancelled = false;
+    let timeoutId: number | undefined;
 
     const refreshWorkflow = async () => {
       try {
@@ -543,19 +642,10 @@ export default function ProjectOverview() {
           return;
         }
 
-        let latestTasks: WorkflowTask[] = [];
-
-        try {
-          latestTasks = await getWorkflowTasks(
-            project.id,
-            latestWorkflow.id,
-          );
-        } catch (taskError) {
-          console.error(
-            "Failed to refresh workflow tasks:",
-            taskError,
-          );
-        }
+        const latestTasks = await getWorkflowTasks(
+          project.id,
+          latestWorkflow.id,
+        );
 
         if (cancelled) {
           return;
@@ -581,23 +671,28 @@ export default function ProjectOverview() {
           };
         });
       } catch (error) {
-        console.error(
-          "Failed to refresh workflow:",
-          error,
-        );
+        if (!cancelled) {
+          console.error("Failed to refresh workflow status:", error);
+        }
+      } finally {
+        if (!cancelled) {
+          timeoutId = window.setTimeout(
+            refreshWorkflow,
+            2000,
+          );
+        }
       }
     };
 
-    const intervalId = window.setInterval(
-      refreshWorkflow,
-      5000,
-    );
+    timeoutId = window.setTimeout(refreshWorkflow, 2000);
 
     return () => {
       cancelled = true;
-      window.clearInterval(intervalId);
+      if (timeoutId !== undefined) {
+        window.clearTimeout(timeoutId);
+      }
     };
-  }, [project?.id]);
+  }, [project?.id, workflow?.id, workflow?.status]);
 
   /**
    * Find a real WorkflowTask by stage.
@@ -786,9 +881,46 @@ export default function ProjectOverview() {
             </p>
           </div>
 
-          <Link
-            to="/dashboard/agents"
-            className="
+          <div className="flex flex-wrap items-center gap-3">
+            {workflow &&
+              (workflow.status === "PENDING" ||
+                isStartingWorkflow) && (
+              <button
+                type="button"
+                onClick={handleStartWorkflow}
+                disabled={
+                  isStartingWorkflow ||
+                  workflow.status !== "PENDING"
+                }
+                className="
+                  inline-flex
+                  items-center
+                  justify-center
+                  gap-2
+                  rounded-xl
+                  border
+                  border-indigo-400/20
+                  bg-indigo-400/[0.06]
+                  px-5
+                  py-3
+                  text-sm
+                  font-semibold
+                  text-indigo-500
+                  transition-all
+                  duration-300
+                  hover:-translate-y-0.5
+                  hover:border-indigo-400/40
+                  disabled:cursor-not-allowed
+                  disabled:opacity-50
+                "
+              >
+                {isStartingWorkflow ? "Starting..." : "Start Workflow"}
+              </button>
+            )}
+
+            <Link
+              to="/dashboard/agents"
+              className="
               group
               inline-flex
               items-center
@@ -810,11 +942,12 @@ export default function ProjectOverview() {
               hover:-translate-y-0.5
               hover:shadow-[0_0_40px_rgba(99,102,241,0.32)]
             "
-          >
-            Open Command Center
+            >
+              Open Command Center
 
-            <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
-          </Link>
+              <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+            </Link>
+          </div>
         </motion.div>
 
         {/* Project Stats */}
@@ -972,13 +1105,13 @@ export default function ProjectOverview() {
                 const Icon = item.icon;
 
                 const completed =
-                  item.status === "Completed";
+                  item.status === "COMPLETED";
 
                 const running =
-                  item.status === "Running";
+                  item.status === "RUNNING";
 
                 const failed =
-                  item.status === "Failed";
+                  item.status === "FAILED";
 
                 return (
                   <motion.div

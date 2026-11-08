@@ -7,10 +7,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.solaraith.backend.dto.WorkflowTaskResponse;
+import com.solaraith.backend.entity.TaskStatus;
 import com.solaraith.backend.security.UserPrincipal;
 import com.solaraith.backend.service.WorkflowTaskService;
 
@@ -40,5 +43,24 @@ public class WorkflowTaskController {
                 );
 
         return ResponseEntity.ok(tasks);
+    }
+
+    @PutMapping("/{taskId}/status")
+    public ResponseEntity<WorkflowTaskResponse> updateTaskStatus(
+            @PathVariable UUID projectId,
+            @PathVariable UUID workflowId,
+            @PathVariable UUID taskId,
+            @RequestParam TaskStatus status,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        WorkflowTaskResponse task = workflowTaskService.updateTaskStatus(
+                projectId,
+                workflowId,
+                taskId,
+                status,
+                userPrincipal
+        );
+
+        return ResponseEntity.ok(task);
     }
 }

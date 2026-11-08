@@ -148,10 +148,15 @@ export default function NewProject() {
     setError("");
 
     try {
-      await createProject({
-        name: projectName.trim(),
-        description: description.trim(),
-      });
+      const createdProject = await createProject({
+  name: projectName.trim(),
+  description: description.trim(),
+});
+
+sessionStorage.setItem(
+  "solaraith_selected_project_id",
+  createdProject.id,
+);
 
       setGenerated(true);
 

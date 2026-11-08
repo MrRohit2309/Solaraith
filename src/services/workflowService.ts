@@ -1,6 +1,7 @@
 import { getToken } from "./authService";
 
 import type {
+  TaskStatus as WorkflowTaskStatus,
   WorkflowRun,
   WorkflowStatus,
   WorkflowTask,
@@ -38,10 +39,41 @@ async function handleResponse<T>(
       // Keep default error message.
     }
 
-    throw new Error(message);
+    const error = new Error(message) as Error & {
+      status?: number;
+    };
+    error.status = response.status;
+    throw error;
   }
 
   return response.json() as Promise<T>;
+}
+
+/**
+ * Start a workflow.
+ *
+ * Backend:
+ * POST /api/projects/{projectId}/workflows/{workflowId}/start
+ */
+export async function startWorkflow(
+  projectId: string,
+  workflowId: string,
+): Promise<{
+  workflow: WorkflowRun;
+  firstTask: WorkflowTask;
+}> {
+  const response = await fetch(
+    `${API_BASE_URL}/projects/${projectId}/workflows/${workflowId}/start`,
+    {
+      method: "POST",
+      headers: getHeaders(),
+    },
+  );
+
+  return handleResponse<{
+    workflow: WorkflowRun;
+    firstTask: WorkflowTask;
+  }>(response);
 }
 
 /**
@@ -124,6 +156,29 @@ export async function getWorkflowTasks(
   );
 
   return handleResponse<WorkflowTask[]>(response);
+}
+
+/**
+ * Update the status of a workflow task.
+ *
+ * Backend:
+ * PUT /api/projects/{projectId}/workflows/{workflowId}/tasks/{taskId}/status?status=RUNNING
+ */
+export async function updateWorkflowTaskStatus(
+  projectId: string,
+  workflowId: string,
+  taskId: string,
+  status: WorkflowTaskStatus,
+): Promise<WorkflowTask> {
+  const response = await fetch(
+    `${API_BASE_URL}/projects/${projectId}/workflows/${workflowId}/tasks/${taskId}/status?status=${encodeURIComponent(status)}`,
+    {
+      method: "PUT",
+      headers: getHeaders(),
+    },
+  );
+
+  return handleResponse<WorkflowTask>(response);
 }
 
 /**

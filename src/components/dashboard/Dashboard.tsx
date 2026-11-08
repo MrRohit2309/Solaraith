@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { useEffect } from "react";
-import { useDashboardStore } from "../../store/dashboardStore";
+import { useEffect, useState } from "react";
+
 
 import {
   Activity,
@@ -16,18 +16,24 @@ import {
   ShieldCheck,
   Sparkles,
   TestTube2,
+  Trash2,
   Zap,
 } from "lucide-react";
 
 import { Link } from "react-router-dom";
 
+import { useDashboardStore } from "../../store/dashboardStore";
+import Modal from "../common/Modal";
+
 const AGENT_ICONS: Record<string, typeof BrainCircuit> = {
+  requirement: BrainCircuit,
   architecture: BrainCircuit,
+  frontend: Code2,
   backend: Code2,
   database: Database,
   testing: TestTube2,
-  security: ShieldCheck,
-  deployment: Rocket
+  code_review: ShieldCheck,
+  devops: Rocket,
 };
 
 export default function Dashboard() {
@@ -35,14 +41,79 @@ export default function Dashboard() {
   const projects = useDashboardStore((state) => state.projects);
   const agents = useDashboardStore((state) => state.agents);
   const activities = useDashboardStore((state) => state.activities);
-  const selectedAgent = useDashboardStore((state) => state.selectedAgent);
-  const selectAgent = useDashboardStore((state) => state.selectAgent);
+  const deleteProject = useDashboardStore(
+    (state) => state.deleteProject,
+  );
+  const isBackendOnline = useDashboardStore(
+    (state) => state.isBackendOnline,
+  );
 
-  // Subscribe to simulation loop
+  const selectedAgent = useDashboardStore(
+    (state) => state.selectedAgent,
+  );
+
+  const selectAgent = useDashboardStore(
+    (state) => state.selectAgent,
+  );
+
+  const [projectToDelete, setProjectToDelete] = useState<string | null>(
+    null,
+  );
+  const [deleteError, setDeleteError] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const projectPendingDeletion = projectToDelete
+    ? projects.find((project) => project.id === projectToDelete)
+    : null;
+
+  const openProject = (projectId: string) => {
+    sessionStorage.setItem(
+      "solaraith_selected_project_id",
+      projectId,
+    );
+  };
+
+  const requestProjectDeletion = (projectId: string) => {
+    setDeleteError("");
+    setProjectToDelete(projectId);
+  };
+
+  const closeDeleteModal = () => {
+    if (!isDeleting) {
+      setProjectToDelete(null);
+      setDeleteError("");
+    }
+  };
+
+  const confirmProjectDeletion = async () => {
+    if (!projectToDelete || isDeleting) {
+      return;
+    }
+
+    setIsDeleting(true);
+    setDeleteError("");
+
+    try {
+      await deleteProject(projectToDelete);
+      setProjectToDelete(null);
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : "Failed to delete project.",
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   useEffect(() => {
-    const unsubscribe = useDashboardStore.getState().startSimulation();
+    const unsubscribe =
+      useDashboardStore.getState().startSimulation();
+
     return () => unsubscribe();
   }, []);
+
 
   return (
     <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] pb-12">
@@ -151,7 +222,7 @@ export default function Dashboard() {
                 icon={FolderKanban}
                 label="Total Projects"
                 value={stats.totalProjects}
-                detail="+3 this month"
+                detail="From your workspace"
                 delay={0.05}
               />
 
@@ -167,7 +238,7 @@ export default function Dashboard() {
                 icon={CheckCircle2}
                 label="Completed Tasks"
                 value={stats.completedTasks}
-                detail="Production ready"
+                detail="From workflow tasks"
                 delay={0.15}
               />
 
@@ -243,7 +314,7 @@ export default function Dashboard() {
                 <div className="mt-5 space-y-3">
                   {projects.map((project, index) => (
                     <motion.article
-                      key={project.name}
+                      key={project.id}
                       initial={{ opacity: 0, x: -15 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{
@@ -310,6 +381,30 @@ export default function Dashboard() {
                           <span className="hidden text-[10px] text-[var(--subtle-foreground)] sm:block">
                             {project.updated}
                           </span>
+
+                          <button
+                            type="button"
+                            onClick={() => requestProjectDeletion(project.id)}
+                            aria-label={`Delete ${project.name}`}
+                            title="Delete project"
+                            className="
+                              inline-flex
+                              h-7
+                              w-7
+                              items-center
+                              justify-center
+                              rounded-lg
+                              border
+                              border-transparent
+                              text-[var(--muted-foreground)]
+                              transition-colors
+                              hover:border-rose-400/20
+                              hover:bg-rose-400/10
+                              hover:text-rose-400
+                            "
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </div>
 
@@ -361,6 +456,7 @@ export default function Dashboard() {
                       <div className="mt-4 flex justify-end">
                         <Link
                           to="/dashboard/project"
+                          onClick={() => openProject(project.id)}
                           className="
                             inline-flex
                             items-center
@@ -391,6 +487,13 @@ export default function Dashboard() {
                 {/* Project Overview Link */}
                 <Link
                   to="/dashboard/project"
+                  onClick={() => {
+                    const latestProject = projects[0];
+
+                    if (latestProject) {
+                      openProject(latestProject.id);
+                    }
+                  }}
                   className="
                     group
                     mt-5
@@ -450,16 +553,16 @@ export default function Dashboard() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-1.5 text-[10px] text-emerald-500">
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                    Online
+                  <div className={`flex items-center gap-1.5 text-[10px] ${isBackendOnline ? "text-emerald-500" : "text-rose-500"}`}>
+                    <span className={`h-1.5 w-1.5 rounded-full ${isBackendOnline ? "animate-pulse bg-emerald-400" : "bg-rose-400"}`} />
+                    {isBackendOnline ? "Online" : "Offline"}
                   </div>
                 </div>
 
                 <div className="mt-5 space-y-2">
                   {agents.map((agent) => {
                     const Icon = AGENT_ICONS[agent.id] || BrainCircuit;
-                    const isActive = agent.status !== "Waiting" && agent.status !== "Completed" && agent.status !== "Passed" && agent.status !== "Deployed";
+                    const isActive = agent.status === "Running";
 
                     return (
                       <button
@@ -516,7 +619,7 @@ export default function Dashboard() {
                               ${
                                 agent.status === "Waiting"
                                   ? "bg-slate-500"
-                                  : agent.status === "Completed" || agent.status === "Passed" || agent.status === "Deployed"
+                                  : agent.status === "Completed" || agent.status === "Failed"
                                     ? "bg-emerald-400"
                                     : "animate-pulse bg-indigo-400"
                               }
@@ -763,6 +866,45 @@ export default function Dashboard() {
           </div>
       </div>
 
+      <Modal
+        isOpen={Boolean(projectPendingDeletion)}
+        onClose={closeDeleteModal}
+        title="Delete project?"
+        description="This action cannot be undone."
+        size="sm"
+        closeOnOverlayClick={!isDeleting}
+        showCloseButton={!isDeleting}
+      >
+        {deleteError && (
+          <p className="mb-4 rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-300">
+            {deleteError}
+          </p>
+        )}
+
+        <p className="text-sm text-white/70">
+          {projectPendingDeletion?.name || "This project"}
+        </p>
+
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={closeDeleteModal}
+            disabled={isDeleting}
+            className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-white/70 transition-colors hover:bg-white/[0.06] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={confirmProjectDeletion}
+            disabled={isDeleting}
+            className="rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isDeleting ? "Deleting..." : "Delete"}
+          </button>
+        </div>
+      </Modal>
+
       {/* Agent Detail Modal */}
       <AnimatePresence>
         {selectedAgent && (
@@ -831,7 +973,7 @@ export default function Dashboard() {
                   font-semibold
                   text-indigo-400
                 ">
-                  <span className={`h-1.5 w-1.5 rounded-full bg-indigo-400 ${selectedAgent.status !== 'Waiting' && selectedAgent.status !== 'Completed' && selectedAgent.status !== 'Passed' && selectedAgent.status !== 'Deployed' ? 'animate-pulse' : ''}`} />
+                  <span className={`h-1.5 w-1.5 rounded-full bg-indigo-400 ${selectedAgent.status === "Running" ? "animate-pulse" : ""}`} />
                   {selectedAgent.status}
                 </span>
               </div>
@@ -847,7 +989,7 @@ export default function Dashboard() {
                   </p>
                 </div>
 
-                {selectedAgent.status !== "Waiting" && selectedAgent.status !== "Completed" && selectedAgent.status !== "Passed" && selectedAgent.status !== "Deployed" && (
+                {selectedAgent.status === "Running" && (
                   <div>
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">

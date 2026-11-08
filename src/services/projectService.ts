@@ -31,7 +31,11 @@ async function handleResponse<T>(response: Response): Promise<T> {
       // Keep the default message when the response is not JSON.
     }
 
-    throw new Error(message);
+    const error = new Error(message) as Error & {
+      status?: number;
+    };
+    error.status = response.status;
+    throw error;
   }
 
   return response.json() as Promise<T>;

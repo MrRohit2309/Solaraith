@@ -1,6 +1,7 @@
 package com.solaraith.backend.service;
 
 import com.solaraith.backend.dto.WorkflowResponse;
+import com.solaraith.backend.dto.WorkflowStartResponse;
 import com.solaraith.backend.entity.WorkflowStatus;
 import com.solaraith.backend.security.UserPrincipal;
 
@@ -29,6 +30,12 @@ public interface WorkflowService {
             UUID projectId,
             UUID workflowId,
             WorkflowStatus status,
+            UserPrincipal userPrincipal
+    );
+
+    WorkflowStartResponse startWorkflow(
+            UUID projectId,
+            UUID workflowId,
             UserPrincipal userPrincipal
     );
 }

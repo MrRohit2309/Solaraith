@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.solaraith.backend.dto.WorkflowResponse;
+import com.solaraith.backend.dto.WorkflowStartResponse;
 import com.solaraith.backend.entity.WorkflowStatus;
 import com.solaraith.backend.security.UserPrincipal;
 import com.solaraith.backend.service.WorkflowService;
@@ -83,6 +84,21 @@ public class WorkflowController {
                 projectId,
                 workflowId,
                 status,
+                userPrincipal
+        );
+
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{workflowId}/start")
+    public ResponseEntity<WorkflowStartResponse> startWorkflow(
+            @PathVariable UUID projectId,
+            @PathVariable UUID workflowId,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        WorkflowStartResponse response = workflowService.startWorkflow(
+                projectId,
+                workflowId,
                 userPrincipal
         );
 
