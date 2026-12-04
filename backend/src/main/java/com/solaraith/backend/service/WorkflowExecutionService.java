@@ -25,6 +25,7 @@ public class WorkflowExecutionService {
             UserPrincipal userPrincipal
     ) {
         for (TaskStage stage : TaskStage.values()) {
+            workflowStageExecutionService.markRunning(projectId, workflowId, userPrincipal, stage);
             workflowStageExecutionService.executeStage(
                     projectId, workflowId, userPrincipal, stage
             );

@@ -18,6 +18,7 @@ import com.solaraith.backend.dto.WorkflowResponse;
 import com.solaraith.backend.dto.WorkflowStartResponse;
 import com.solaraith.backend.entity.WorkflowStatus;
 import com.solaraith.backend.security.UserPrincipal;
+import com.solaraith.backend.exception.DuplicateResourceException;
 import com.solaraith.backend.service.WorkflowService;
 
 @RestController
@@ -80,6 +81,9 @@ public class WorkflowController {
             @RequestParam WorkflowStatus status,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
+        if (status == WorkflowStatus.COMPLETED) {
+            throw new DuplicateResourceException("Completion is recorded by workflow execution");
+        }
         WorkflowResponse response = workflowService.updateWorkflowStatus(
                 projectId,
                 workflowId,
@@ -88,6 +92,15 @@ public class WorkflowController {
         );
 
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{workflowId}/retry")
+    public WorkflowStartResponse retryWorkflow(
+            @PathVariable UUID projectId,
+            @PathVariable UUID workflowId,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        return workflowService.retryWorkflow(projectId, workflowId, userPrincipal);
     }
 
     @PostMapping("/{workflowId}/start")

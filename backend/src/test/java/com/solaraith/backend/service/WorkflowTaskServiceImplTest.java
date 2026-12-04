@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 import java.util.Collections;
@@ -12,12 +13,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.solaraith.backend.entity.Project;
+import com.solaraith.backend.entity.AgentLog;
+import com.solaraith.backend.entity.LogLevel;
 import com.solaraith.backend.entity.TaskStage;
 import com.solaraith.backend.entity.TaskStatus;
 import com.solaraith.backend.entity.WorkflowRun;
 import com.solaraith.backend.entity.WorkflowStatus;
 import com.solaraith.backend.entity.WorkflowTask;
 import com.solaraith.backend.exception.DuplicateResourceException;
+import com.solaraith.backend.exception.ResourceNotFoundException;
+import com.solaraith.backend.repository.AgentLogRepository;
 import com.solaraith.backend.repository.ProjectRepository;
 import com.solaraith.backend.repository.WorkflowRunRepository;
 import com.solaraith.backend.repository.WorkflowTaskRepository;
@@ -52,6 +57,9 @@ class WorkflowTaskServiceImplTest {
     @Mock
     private WorkflowTaskRepository workflowTaskRepository;
 
+    @Mock
+    private AgentLogRepository agentLogRepository;
+
     private Project project;
     private WorkflowRun workflowRun;
     private WorkflowTask task;
@@ -74,9 +82,9 @@ class WorkflowTaskServiceImplTest {
 
         when(projectRepository.findByIdAndUserId(projectId, userId))
                 .thenReturn(Optional.of(project));
-        when(workflowRunRepository.findById(workflowId))
+        lenient().when(workflowRunRepository.findById(workflowId))
                 .thenReturn(Optional.of(workflowRun));
-        when(workflowTaskRepository.findById(taskId))
+        lenient().when(workflowTaskRepository.findById(taskId))
                 .thenReturn(Optional.of(task));
         lenient().when(workflowTaskRepository.save(task)).thenReturn(task);
     }
@@ -161,6 +169,32 @@ class WorkflowTaskServiceImplTest {
         verify(workflowRunRepository).save(workflowRun);
     }
 
+    @Test
+    void ownedWorkflowTasksExposeLatestPersistedFailureReason() {
+        when(workflowTaskRepository.findByWorkflowRunId(workflowId)).thenReturn(List.of(task));
+        var diagnostic = new AgentLog(null, task, LogLevel.ERROR, "Unexpected import node-fetch");
+        diagnostic.setFailureCategory("VALIDATION");
+        when(agentLogRepository.findFirstByWorkflowTaskIdAndFailureCategoryIsNotNullOrderByTimestampDesc(taskId))
+                .thenReturn(Optional.of(diagnostic));
+
+        var response = service().getWorkflowTasks(projectId, workflowId, userPrincipal).getFirst();
+
+        assertEquals("Unexpected import node-fetch", response.getFailureReason());
+        verify(projectRepository).findByIdAndUserId(projectId, userId);
+    }
+
+    @Test
+    void failureDetailsRemainProtectedByProjectOwnership() {
+        when(projectRepository.findByIdAndUserId(projectId, userId)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> service().getWorkflowTasks(projectId, workflowId, userPrincipal));
+
+        verify(workflowRunRepository, never()).findById(workflowId);
+        verify(agentLogRepository, never())
+                .findFirstByWorkflowTaskIdAndFailureCategoryIsNotNullOrderByTimestampDesc(taskId);
+    }
+
     private void update(TaskStatus status) {
         service().updateTaskStatus(
                 projectId,
@@ -202,7 +236,8 @@ class WorkflowTaskServiceImplTest {
         return new WorkflowTaskServiceImpl(
                 projectRepository,
                 workflowRunRepository,
-                workflowTaskRepository
+                workflowTaskRepository,
+                agentLogRepository
         );
     }
 }

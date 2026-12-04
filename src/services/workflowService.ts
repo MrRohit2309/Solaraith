@@ -202,3 +202,40 @@ export async function updateWorkflowStatus(
 
   return handleResponse<WorkflowRun>(response);
 }
+export async function retryWorkflow(projectId: string, workflowId: string) {
+  const response = await fetch(
+    `${API_BASE_URL}/projects/${projectId}/workflows/${workflowId}/retry`,
+    { method: "POST", headers: getHeaders() },
+  );
+  return handleResponse<{ workflow: WorkflowRun; firstTask: WorkflowTask }>(response);
+}
+
+export interface WorkflowArtifact {
+  path: string;
+  content: string;
+  generationSource?: "AI" | "DETERMINISTIC";
+}
+
+export async function getWorkflowArtifacts(projectId: string, workflowId: string, signal: AbortSignal) {
+  const response = await fetch(
+    `${API_BASE_URL}/projects/${projectId}/workflows/${workflowId}/artifacts`,
+    { headers: getHeaders(), signal },
+  );
+  return handleResponse<WorkflowArtifact[]>(response);
+}
+
+export async function downloadWorkflowArtifacts(projectId: string, workflowId: string) {
+  const response = await fetch(
+    `${API_BASE_URL}/projects/${projectId}/workflows/${workflowId}/artifacts/zip`,
+    { headers: getHeaders() },
+  );
+  if (!response.ok) {
+    await handleResponse(response);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `solaraith-${workflowId}.zip`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -31,6 +31,34 @@ public class AgentLog {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String message;
 
+    @Column(name = "artifact_path", length = 500)
+    private String artifactPath;
+
+    @Column(name = "attempt_number")
+    private Integer attemptNumber;
+
+    @Column(name = "failure_category", length = 50)
+    private String failureCategory;
+
+    @Column(name = "model_name", length = 100)
+    private String modelName;
+
+    @Column(name = "prompt_tokens")
+    private Integer promptTokens;
+
+    @Column(name = "completion_tokens")
+    private Integer completionTokens;
+
+    @Column(name = "termination_reason", length = 100)
+    private String terminationReason;
+
+    @Column(name = "generation_duration_ms")
+    private Long generationDurationMs;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "generation_source", length = 20)
+    private GeneratedFile.GenerationSource generationSource;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime timestamp;
 
@@ -92,6 +120,78 @@ public class AgentLog {
 
     public void setMessage(String message) {
         this.message = message;
+    }
+
+    public String getArtifactPath() {
+        return artifactPath;
+    }
+
+    public void setArtifactPath(String artifactPath) {
+        this.artifactPath = artifactPath;
+    }
+
+    public Integer getAttemptNumber() {
+        return attemptNumber;
+    }
+
+    public void setAttemptNumber(Integer attemptNumber) {
+        this.attemptNumber = attemptNumber;
+    }
+
+    public String getFailureCategory() {
+        return failureCategory;
+    }
+
+    public void setFailureCategory(String failureCategory) {
+        this.failureCategory = failureCategory;
+    }
+
+    public String getModelName() {
+        return modelName;
+    }
+
+    public void setModelName(String modelName) {
+        this.modelName = modelName;
+    }
+
+    public Integer getPromptTokens() {
+        return promptTokens;
+    }
+
+    public void setPromptTokens(Integer promptTokens) {
+        this.promptTokens = promptTokens;
+    }
+
+    public Integer getCompletionTokens() {
+        return completionTokens;
+    }
+
+    public void setCompletionTokens(Integer completionTokens) {
+        this.completionTokens = completionTokens;
+    }
+
+    public String getTerminationReason() {
+        return terminationReason;
+    }
+
+    public void setTerminationReason(String terminationReason) {
+        this.terminationReason = terminationReason;
+    }
+
+    public Long getGenerationDurationMs() {
+        return generationDurationMs;
+    }
+
+    public void setGenerationDurationMs(Long generationDurationMs) {
+        this.generationDurationMs = generationDurationMs;
+    }
+
+    public GeneratedFile.GenerationSource getGenerationSource() {
+        return generationSource;
+    }
+
+    public void setGenerationSource(GeneratedFile.GenerationSource generationSource) {
+        this.generationSource = generationSource;
     }
 
     public LocalDateTime getTimestamp() {

@@ -102,11 +102,12 @@ public class RequirementAgentService {
                 1. Functional Requirements
                 2. Non-Functional Requirements
                 3. Actors / Users
-                4. Core Use Cases
+                4. Core Use Cases and User Stories
                 5. Business Rules / Constraints
                 6. Assumptions
                 7. Acceptance Criteria
                 8. Ambiguities / Missing Information
+                9. Feature Specifications
 
                 Supplied project description:
                 %s

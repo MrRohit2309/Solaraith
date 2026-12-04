@@ -33,6 +33,7 @@ class WorkflowExecutionServiceTest {
                 stageExecutionService
         );
         for (TaskStage stage : TaskStage.values()) {
+            order.verify(stageExecutionService).markRunning(projectId, workflowId, user, stage);
             order.verify(stageExecutionService).executeStage(
                     projectId, workflowId, user, stage
             );

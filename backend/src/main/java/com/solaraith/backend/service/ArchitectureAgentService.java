@@ -142,6 +142,15 @@ public class ArchitectureAgentService {
                 assumptions explicitly, and identify architecture trade-offs.
                 Do not invent project-specific requirements.
 
+                Start the proposal with two plain standalone lines in this form,
+                using different values when the project requires them:
+                API base path: /api
+                Backend origin: http://localhost:8080
+                List endpoint routes relative to the base path. Keep the Spring
+                server context path equal to the API base path. For each protected
+                route, state the HTTP authentication transport. Describe sign-in
+                credentials separately from how later requests are authenticated.
+
                 Use exactly these sections:
                 1. System Architecture / Overall Design
                 2. Major Components
@@ -156,6 +165,9 @@ public class ArchitectureAgentService {
                 11. Technology Choices and Rationale
                 12. Architecture Risks / Trade-offs
                 13. Assumptions / Open Questions
+                14. Application Directory Structure
+                15. Implementation Plan
+                16. API Base Path
 
                 Supplied project context:
                 %s

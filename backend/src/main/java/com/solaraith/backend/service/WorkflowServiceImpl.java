@@ -6,6 +6,8 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.solaraith.backend.dto.WorkflowResponse;
 import com.solaraith.backend.dto.WorkflowStartResponse;
@@ -31,19 +33,22 @@ public class WorkflowServiceImpl implements WorkflowService {
     private final ProjectRepository projectRepository;
     private final WorkflowTaskService workflowTaskService;
     private final WorkflowExecutionService workflowExecutionService;
+    private final WorkflowArtifactService workflowArtifacts;
 
     public WorkflowServiceImpl(
             WorkflowRunRepository workflowRunRepository,
             WorkflowTaskRepository workflowTaskRepository,
             ProjectRepository projectRepository,
             WorkflowTaskService workflowTaskService,
-            WorkflowExecutionService workflowExecutionService
+            WorkflowExecutionService workflowExecutionService,
+            WorkflowArtifactService workflowArtifacts
     ) {
         this.workflowRunRepository = workflowRunRepository;
         this.workflowTaskRepository = workflowTaskRepository;
         this.projectRepository = projectRepository;
         this.workflowTaskService = workflowTaskService;
         this.workflowExecutionService = workflowExecutionService;
+        this.workflowArtifacts = workflowArtifacts;
     }
 
     @Override
@@ -143,17 +148,14 @@ public class WorkflowServiceImpl implements WorkflowService {
     }
 
     @Override
-    @Transactional(noRollbackFor = RuntimeException.class)
+    @Transactional
     public WorkflowStartResponse startWorkflow(
             UUID projectId,
             UUID workflowId,
             UserPrincipal userPrincipal
     ) {
         Project project = getOwnedProject(projectId, userPrincipal);
-        WorkflowRun workflowRun = getWorkflowForProject(
-                project,
-                workflowId
-        );
+        WorkflowRun workflowRun = getLockedWorkflowForProject(project, workflowId);
 
         if (workflowRun.getStatus() != WorkflowStatus.PENDING) {
             throw new DuplicateResourceException(
@@ -179,17 +181,56 @@ public class WorkflowServiceImpl implements WorkflowService {
             );
         }
 
+        return queue(workflowRun, firstTask, userPrincipal);
+    }
+
+    @Override
+    @Transactional
+    public WorkflowStartResponse retryWorkflow(UUID projectId, UUID workflowId, UserPrincipal userPrincipal) {
+        Project project = getOwnedProject(projectId, userPrincipal);
+        WorkflowRun run = getLockedWorkflowForProject(project, workflowId);
+        if (run.getStatus() != WorkflowStatus.FAILED) {
+            throw new DuplicateResourceException("Only failed workflows can be retried");
+        }
+        List<WorkflowTask> failed = workflowTaskRepository.findByWorkflowRunIdAndStatus(workflowId, TaskStatus.FAILED);
+        if (failed.size() != 1) {
+            throw new DuplicateResourceException("Workflow must have exactly one failed stage to retry");
+        }
+        var resumeTask = failed.getFirst();
+        var invalidStage = workflowArtifacts.invalidCompletedStage(workflowId, run.getTasks());
+        if (invalidStage.isPresent() && invalidStage.get().ordinal() < resumeTask.getStage().ordinal()) {
+            TaskStage repair = invalidStage.get();
+            for (WorkflowTask task : run.getTasks()) {
+                if (task.getStage().ordinal() > repair.ordinal()
+                        && task.getStatus() == TaskStatus.COMPLETED) {
+                    task.setStatus(TaskStatus.WAITING);
+                    workflowTaskRepository.save(task);
+                }
+            }
+            resumeTask.setStatus(TaskStatus.WAITING);
+            workflowTaskRepository.save(resumeTask);
+            resumeTask = run.getTasks().stream().filter(task -> task.getStage() == repair).findFirst().orElseThrow();
+            resumeTask.setStatus(TaskStatus.WAITING);
+            workflowTaskRepository.save(resumeTask);
+        }
+        return queue(run, resumeTask, userPrincipal);
+    }
+
+    private WorkflowStartResponse queue(WorkflowRun workflowRun, WorkflowTask firstTask, UserPrincipal userPrincipal) {
+        UUID projectId = workflowRun.getProject().getId();
+        UUID workflowId = workflowRun.getId();
         workflowRun.setStatus(WorkflowStatus.RUNNING);
         firstTask.setStatus(TaskStatus.RUNNING);
 
         WorkflowRun savedWorkflow = workflowRunRepository.save(workflowRun);
         WorkflowTask savedTask = workflowTaskRepository.save(firstTask);
 
-        workflowExecutionService.executeWorkflow(
-                projectId,
-                workflowId,
-                userPrincipal
-        );
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                workflowExecutionService.executeWorkflow(projectId, workflowId, userPrincipal);
+            }
+        });
 
         return new WorkflowStartResponse(
                 WorkflowResponse.fromEntity(savedWorkflow),
@@ -197,11 +238,11 @@ public class WorkflowServiceImpl implements WorkflowService {
         );
     }
 
-    private WorkflowRun getWorkflowForProject(
+    private WorkflowRun getLockedWorkflowForProject(
             Project project,
             UUID workflowId
     ) {
-        WorkflowRun workflowRun = workflowRunRepository.findById(workflowId)
+        WorkflowRun workflowRun = workflowRunRepository.findByIdForUpdate(workflowId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Workflow not found with id: " + workflowId
                 ));

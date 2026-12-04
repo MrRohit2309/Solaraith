@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.solaraith.backend.dto.WorkflowTaskResponse;
 import com.solaraith.backend.entity.TaskStatus;
 import com.solaraith.backend.security.UserPrincipal;
+import com.solaraith.backend.exception.DuplicateResourceException;
 import com.solaraith.backend.service.WorkflowTaskService;
 
 @RestController
@@ -53,6 +54,9 @@ public class WorkflowTaskController {
             @RequestParam TaskStatus status,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
+        if (status == TaskStatus.COMPLETED) {
+            throw new DuplicateResourceException("Completion is recorded by workflow execution");
+        }
         WorkflowTaskResponse task = workflowTaskService.updateTaskStatus(
                 projectId,
                 workflowId,

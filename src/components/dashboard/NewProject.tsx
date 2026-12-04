@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { createWorkflow, getWorkflows } from "../../services/workflowService";
 import { createProject } from "../../services/projectService";
 
 const projectTypes = [
@@ -131,6 +132,7 @@ export default function NewProject() {
   const [backend, setBackend] = useState(backendOptions[0]);
   const [database, setDatabase] = useState(databaseOptions[0]);
 
+  const [savedDraft, setSavedDraft] = useState<{ id: string; name: string; description: string }>();
   const [generated, setGenerated] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState("");
@@ -148,16 +150,17 @@ export default function NewProject() {
     setError("");
 
     try {
-      const createdProject = await createProject({
-  name: projectName.trim(),
-  description: description.trim(),
-});
+      const name = projectName.trim();
+      const requirements = description.trim();
+      const retry = savedDraft?.name === name && savedDraft.description === requirements;
+      const project = retry ? savedDraft : await createProject({ name, description: requirements });
 
-sessionStorage.setItem(
-  "solaraith_selected_project_id",
-  createdProject.id,
-);
+      setSavedDraft({ id: project.id, name, description: requirements });
+      sessionStorage.setItem("solaraith_selected_project_id", project.id);
 
+      if (!retry || (await getWorkflows(project.id)).length === 0) {
+        await createWorkflow(project.id);
+      }
       setGenerated(true);
 
       setTimeout(() => {

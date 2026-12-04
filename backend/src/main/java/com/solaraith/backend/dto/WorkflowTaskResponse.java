@@ -11,6 +11,7 @@ public class WorkflowTaskResponse {
     private UUID workflowId;
     private String stage;
     private String status;
+    private String failureReason;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -25,10 +26,23 @@ public class WorkflowTaskResponse {
             LocalDateTime createdAt,
             LocalDateTime updatedAt
     ) {
+        this(id, workflowId, stage, status, null, createdAt, updatedAt);
+    }
+
+    public WorkflowTaskResponse(
+            UUID id,
+            UUID workflowId,
+            String stage,
+            String status,
+            String failureReason,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt
+    ) {
         this.id = id;
         this.workflowId = workflowId;
         this.stage = stage;
         this.status = status;
+        this.failureReason = failureReason;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -36,11 +50,19 @@ public class WorkflowTaskResponse {
     public static WorkflowTaskResponse fromEntity(
             WorkflowTask task
     ) {
+        return fromEntity(task, null);
+    }
+
+    public static WorkflowTaskResponse fromEntity(
+            WorkflowTask task,
+            String failureReason
+    ) {
         return new WorkflowTaskResponse(
                 task.getId(),
                 task.getWorkflowRun().getId(),
                 task.getStage().name(),
                 task.getStatus().name(),
+                failureReason,
                 task.getCreatedAt(),
                 task.getUpdatedAt()
         );
@@ -76,6 +98,14 @@ public class WorkflowTaskResponse {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getFailureReason() {
+        return failureReason;
+    }
+
+    public void setFailureReason(String failureReason) {
+        this.failureReason = failureReason;
     }
 
     public LocalDateTime getCreatedAt() {

@@ -13,6 +13,7 @@ import com.solaraith.backend.entity.TaskStatus;
 import com.solaraith.backend.entity.WorkflowRun;
 import com.solaraith.backend.entity.WorkflowStatus;
 import com.solaraith.backend.entity.WorkflowTask;
+import com.solaraith.backend.repository.AgentLogRepository;
 import com.solaraith.backend.exception.DuplicateResourceException;
 import com.solaraith.backend.exception.ResourceNotFoundException;
 import com.solaraith.backend.repository.ProjectRepository;
@@ -26,15 +27,18 @@ public class WorkflowTaskServiceImpl implements WorkflowTaskService {
     private final ProjectRepository projectRepository;
     private final WorkflowRunRepository workflowRunRepository;
     private final WorkflowTaskRepository workflowTaskRepository;
+    private final AgentLogRepository agentLogRepository;
 
     public WorkflowTaskServiceImpl(
             ProjectRepository projectRepository,
             WorkflowRunRepository workflowRunRepository,
-            WorkflowTaskRepository workflowTaskRepository
+            WorkflowTaskRepository workflowTaskRepository,
+            AgentLogRepository agentLogRepository
     ) {
         this.projectRepository = projectRepository;
         this.workflowRunRepository = workflowRunRepository;
         this.workflowTaskRepository = workflowTaskRepository;
+        this.agentLogRepository = agentLogRepository;
     }
 
     @Override
@@ -80,7 +84,7 @@ public class WorkflowTaskServiceImpl implements WorkflowTaskService {
         return workflowTaskRepository
                 .findByWorkflowRunId(workflowId)
                 .stream()
-                .map(WorkflowTaskResponse::fromEntity)
+                .map(this::toResponse)
                 .collect(Collectors.toList());
     }
 
@@ -130,7 +134,15 @@ public class WorkflowTaskServiceImpl implements WorkflowTaskService {
 
         synchronizeWorkflowStatus(workflowRun);
 
-        return WorkflowTaskResponse.fromEntity(savedTask);
+        return toResponse(savedTask);
+    }
+
+    private WorkflowTaskResponse toResponse(WorkflowTask task) {
+        String failureReason = agentLogRepository
+                .findFirstByWorkflowTaskIdAndFailureCategoryIsNotNullOrderByTimestampDesc(task.getId())
+                .map(log -> log.getMessage())
+                .orElse(null);
+        return WorkflowTaskResponse.fromEntity(task, failureReason);
     }
 
     private void validateStatusTransition(

@@ -1,3 +1,4 @@
+import WorkflowArtifacts from "./WorkflowArtifacts";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState } from "react";
 
@@ -6,8 +7,10 @@ import { useDashboardStore } from "../../store/dashboardStore";
 import { getProjects } from "../../services/projectService";
 
 import {
+  createWorkflow,
   getWorkflowTasks,
   getWorkflows,
+  retryWorkflow,
   startWorkflow,
 } from "../../services/workflowService";
 
@@ -227,7 +230,7 @@ function getUserFacingError(
       return "The project or workflow could not be found.";
 
     case 409:
-      return "This workflow is already running or has already started.";
+      return error instanceof Error ? error.message : "This workflow cannot start from its current state.";
 
     case 500:
       return "The workflow service is temporarily unavailable. Please try again.";
@@ -254,7 +257,7 @@ function getTaskDescription(
         return "Generating system architecture";
 
       case "FRONTEND":
-        return "Generating frontend application";
+        return "Producing frontend deliverables";
 
       case "BACKEND":
         return "Generating backend services and APIs";
@@ -263,7 +266,7 @@ function getTaskDescription(
         return "Designing PostgreSQL database schema";
 
       case "TESTING":
-        return "Running automated integration tests";
+        return "Generating test deliverables";
 
       case "CODE_REVIEW":
         return "Reviewing generated source code";
@@ -441,12 +444,29 @@ export default function ProjectOverview() {
     });
   };
 
+  const canCreateWorkflow = !workflow || workflow.status === "COMPLETED" || workflow.status === "FAILED";
+
+  const handleCreateWorkflow = async () => {
+    if (!project || !canCreateWorkflow || isStartingWorkflow) return;
+
+    setIsStartingWorkflow(true);
+    setProjectError("");
+    try {
+      await createWorkflow(project.id);
+      await refreshWorkflowData(project.id);
+    } catch (error) {
+      setProjectError(getUserFacingError(error, "Failed to create workflow."));
+    } finally {
+      setIsStartingWorkflow(false);
+    }
+  };
+
   const handleStartWorkflow = async () => {
     if (
       !project ||
       !workflow ||
       isStartingWorkflow ||
-      workflow.status !== "PENDING"
+      (workflow.status !== "PENDING" && workflow.status !== "FAILED")
     ) {
       return;
     }
@@ -455,11 +475,12 @@ export default function ProjectOverview() {
     setProjectError("");
 
     try {
-      await startWorkflow(project.id, workflow.id);
+      const launch = workflow.status === "FAILED" ? retryWorkflow : startWorkflow;
+      await launch(project.id, workflow.id);
       await refreshWorkflowData(project.id);
     } catch (error) {
       setProjectError(
-        getUserFacingError(error, "Failed to start workflow."),
+        getUserFacingError(error, workflow.status === "FAILED" ? "Failed to retry workflow." : "Failed to start workflow."),
       );
     } finally {
       setIsStartingWorkflow(false);
@@ -755,6 +776,7 @@ let backendTasks: WorkflowTask[] = [];
         stageConfig.stage,
         status,
       ),
+      failureReason: task?.failureReason,
       icon:
         stageConfig.icon ||
         getStageIcon(stageConfig.stage),
@@ -882,16 +904,21 @@ let backendTasks: WorkflowTask[] = [];
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {workflow &&
-              (workflow.status === "PENDING" ||
-                isStartingWorkflow) && (
+            {canCreateWorkflow && (
+              <button
+                type="button"
+                onClick={handleCreateWorkflow}
+                disabled={isStartingWorkflow}
+                className="rounded-xl border border-indigo-400/20 px-5 py-3 text-sm font-semibold text-indigo-500 disabled:opacity-50"
+              >
+                {isStartingWorkflow ? "Creating…" : "Create Workflow"}
+              </button>
+            )}
+            {(workflow?.status === "PENDING" || workflow?.status === "FAILED") && (
               <button
                 type="button"
                 onClick={handleStartWorkflow}
-                disabled={
-                  isStartingWorkflow ||
-                  workflow.status !== "PENDING"
-                }
+                disabled={isStartingWorkflow}
                 className="
                   inline-flex
                   items-center
@@ -914,7 +941,7 @@ let backendTasks: WorkflowTask[] = [];
                   disabled:opacity-50
                 "
               >
-                {isStartingWorkflow ? "Starting..." : "Start Workflow"}
+                {isStartingWorkflow ? "Starting…" : workflow.status === "FAILED" ? "Retry Failed Stage" : "Start Workflow"}
               </button>
             )}
 
@@ -949,6 +976,12 @@ let backendTasks: WorkflowTask[] = [];
             </Link>
           </div>
         </motion.div>
+
+        {projectError && (
+          <p role="alert" className="mt-4 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-500">
+            {projectError}
+          </p>
+        )}
 
         {/* Project Stats */}
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -991,16 +1024,8 @@ let backendTasks: WorkflowTask[] = [];
           <StatCard
             icon={Rocket}
             label="Deployment"
-            value={
-              project.status === "Completed"
-                ? "Active"
-                : "Pending"
-            }
-            detail={
-              project.status === "Completed"
-                ? "Live on cluster"
-                : "Awaiting validation"
-            }
+            value="Unavailable"
+            detail="Live deployment is not configured"
             delay={0.2}
           />
         </div>
@@ -1223,6 +1248,14 @@ let backendTasks: WorkflowTask[] = [];
                       <p className="mt-1 text-xs text-[var(--muted-foreground)]">
                         {item.description}
                       </p>
+                      {failed && item.failureReason && (
+                        <p
+                          className="mt-2 break-words text-xs text-red-400"
+                          role="alert"
+                        >
+                          {item.failureReason}
+                        </p>
+                      )}
                     </div>
 
                     {running && (
@@ -1400,17 +1433,17 @@ let backendTasks: WorkflowTask[] = [];
                   }`}
                 >
                   {project.status === "Completed"
-                    ? "Build Finalized"
-                    : "Project Healthy"}
+                    ? "Workflow Finished"
+                    : "Workflow Status"}
                 </p>
               </div>
 
               <p className="mt-2 text-[10px] leading-5 text-[var(--muted-foreground)]">
                 {project.status === "Completed"
-                  ? "All deployment steps succeeded. Current build is active and live."
+                  ? "All workflow stages are marked complete. Saved files appear under Generated deliverables."
                   : workflow
                     ? `Current backend workflow status: ${workflow.status}.`
-                    : "No blocking issues detected. AI team coordinating normal workflow iterations."}
+                    : "Create a workflow to begin generating deliverables."}
               </p>
             </div>
 
@@ -1446,6 +1479,14 @@ let backendTasks: WorkflowTask[] = [];
             </Link>
           </motion.aside>
         </div>
+        {workflow && (
+          <WorkflowArtifacts
+            key={workflow.id}
+            projectId={project.id}
+            workflow={workflow}
+            taskRevision={tasks.map(task => task.updatedAt).join("|")}
+          />
+        )}
       </div>
     </main>
   );

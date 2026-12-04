@@ -34,6 +34,7 @@ export interface WorkflowTask {
   workflowId: string;
   stage: TaskStage;
   status: TaskStatus;
+  failureReason?: string | null;
   createdAt: string;
   updatedAt: string;
 }

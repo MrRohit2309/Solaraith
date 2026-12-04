@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +38,7 @@ class WorkflowStageExecutionServiceTest {
     @Mock private TestingAgentService testingAgentService;
     @Mock private CodeReviewAgentService codeReviewAgentService;
     @Mock private DevOpsAgentService devOpsAgentService;
+    @Mock private WorkflowArtifactService artifacts;
 
     private final UUID projectId = UUID.randomUUID();
     private final UUID workflowId = UUID.randomUUID();
@@ -77,6 +79,20 @@ class WorkflowStageExecutionServiceTest {
     }
 
     @Test
+    void failsTheStageWhenArtifactValidationFails() {
+        when(requirementAgentService.execute(task)).thenReturn("output");
+        doThrow(new IllegalArgumentException("Invalid artifact"))
+                .when(artifacts).generate(task, "output");
+
+        assertThrows(IllegalArgumentException.class, () ->
+                service().executeStage(projectId, workflowId, user, TaskStage.REQUIREMENT));
+
+        verify(workflowTaskService, never()).updateTaskStatus(
+                projectId, workflowId, taskId, TaskStatus.COMPLETED, user);
+        assertEquals(TaskStatus.FAILED, task.getStatus());
+    }
+
+    @Test
     void marksRequirementFailedAndStopsOnAgentFailure() {
         RuntimeException failure = new RuntimeException("AI failed");
         when(requirementAgentService.execute(task)).thenThrow(failure);
@@ -112,6 +128,13 @@ class WorkflowStageExecutionServiceTest {
         verify(requirementAgentService).execute(task);
     }
 
+    @Test
+    void skipsCompletedStagesWhenResuming() {
+        task.setStatus(TaskStatus.COMPLETED);
+        service().executeStage(projectId, workflowId, user, TaskStage.REQUIREMENT);
+        org.mockito.Mockito.verifyNoInteractions(requirementAgentService, artifacts, workflowTaskService);
+    }
+
     private WorkflowStageExecutionService service() {
         return new WorkflowStageExecutionService(
                 workflowTaskRepository,
@@ -123,7 +146,7 @@ class WorkflowStageExecutionServiceTest {
                 databaseAgentService,
                 testingAgentService,
                 codeReviewAgentService,
-                devOpsAgentService
+                devOpsAgentService, artifacts
         );
     }
 }

@@ -8,6 +8,9 @@ import java.util.UUID;
 @Entity
 @Table(name = "generated_files")
 public class GeneratedFile {
+    public enum GenerationSource {
+        AI, DETERMINISTIC
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -37,6 +40,13 @@ public class GeneratedFile {
 
     @Column(nullable = false)
     private Integer version = 1;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "generation_source", nullable = false, length = 20, columnDefinition = "varchar(20) not null default 'AI'")
+    private GenerationSource generationSource = GenerationSource.AI;
+
+    @Column(name = "dependency_fingerprint", length = 64)
+    private String dependencyFingerprint;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -133,6 +143,22 @@ public class GeneratedFile {
 
     public void setVersion(Integer version) {
         this.version = version;
+    }
+
+    public GenerationSource getGenerationSource() {
+        return generationSource;
+    }
+
+    public void setGenerationSource(GenerationSource generationSource) {
+        this.generationSource = generationSource == null ? GenerationSource.AI : generationSource;
+    }
+
+    public String getDependencyFingerprint() {
+        return dependencyFingerprint;
+    }
+
+    public void setDependencyFingerprint(String dependencyFingerprint) {
+        this.dependencyFingerprint = dependencyFingerprint;
     }
 
     public LocalDateTime getCreatedAt() {

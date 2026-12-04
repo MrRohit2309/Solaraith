@@ -60,7 +60,11 @@ export default function Login() {
     } catch (error: any) {
       const message =
         error?.response?.data?.message ||
-        "Unable to sign in. Please check your credentials.";
+        (error?.response?.status === 401
+          ? "Unable to sign in. Please check your credentials."
+          : error?.request && !error?.response
+            ? "Unable to reach the Solaraith server. Check that the backend is running and try again."
+            : "Unable to sign in right now. Please try again.");
 
       setServerError(message);
     } finally {

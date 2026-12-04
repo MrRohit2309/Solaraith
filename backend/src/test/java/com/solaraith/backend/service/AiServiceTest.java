@@ -29,7 +29,7 @@ class AiServiceTest {
         when(request.call()).thenReturn(response);
         when(response.content()).thenReturn("generated text");
 
-        AiService service = new AiService(builder);
+        AiService service = new AiService(builder, "llama3.2");
 
         assertEquals("generated text", service.generate("test prompt"));
         verify(request).user("test prompt");
@@ -41,7 +41,7 @@ class AiServiceTest {
                 ChatClient.Builder.class
         );
 
-        AiService service = new AiService(builder);
+        AiService service = new AiService(builder, "llama3.2");
 
         assertThrows(
                 IllegalArgumentException.class,

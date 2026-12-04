@@ -1,7 +1,7 @@
 package com.solaraith.backend.service;
 
 import java.util.UUID;
-import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +26,7 @@ public class WorkflowStageExecutionService {
     private final TestingAgentService testingAgentService;
     private final CodeReviewAgentService codeReviewAgentService;
     private final DevOpsAgentService devOpsAgentService;
+    private final WorkflowArtifactService artifacts;
 
     public WorkflowStageExecutionService(
             WorkflowTaskRepository workflowTaskRepository,
@@ -37,7 +38,8 @@ public class WorkflowStageExecutionService {
             DatabaseAgentService databaseAgentService,
             TestingAgentService testingAgentService,
             CodeReviewAgentService codeReviewAgentService,
-            DevOpsAgentService devOpsAgentService
+            DevOpsAgentService devOpsAgentService,
+            WorkflowArtifactService artifacts
     ) {
         this.workflowTaskRepository = workflowTaskRepository;
         this.workflowTaskService = workflowTaskService;
@@ -49,6 +51,20 @@ public class WorkflowStageExecutionService {
         this.testingAgentService = testingAgentService;
         this.codeReviewAgentService = codeReviewAgentService;
         this.devOpsAgentService = devOpsAgentService;
+        this.artifacts = artifacts;
+    }
+
+    @Transactional
+    public void markRunning(UUID projectId, UUID workflowId, UserPrincipal userPrincipal, TaskStage stage) {
+        WorkflowTask task = findTask(workflowId, stage);
+        if (task.getStatus() == TaskStatus.WAITING) {
+            workflowTaskService.updateTaskStatus(projectId, workflowId, task.getId(), TaskStatus.RUNNING, userPrincipal);
+        }
+    }
+
+    private WorkflowTask findTask(UUID workflowId, TaskStage stage) {
+        return workflowTaskRepository.findByWorkflowRunIdAndStage(workflowId, stage)
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found for workflow stage: " + stage));
     }
 
     @Transactional(noRollbackFor = RuntimeException.class)
@@ -58,11 +74,11 @@ public class WorkflowStageExecutionService {
             UserPrincipal userPrincipal,
             TaskStage stage
     ) {
-        WorkflowTask task = workflowTaskRepository
-                .findByWorkflowRunIdAndStage(workflowId, stage)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Task not found for workflow stage: " + stage
-                ));
+        WorkflowTask task = findTask(workflowId, stage);
+
+        if (task.getStatus() == TaskStatus.COMPLETED) {
+            return;
+        }
 
         try {
             if (task.getStatus() == TaskStatus.WAITING) {
@@ -73,7 +89,8 @@ public class WorkflowStageExecutionService {
                 task.setStatus(TaskStatus.RUNNING);
             }
 
-            agentFor(stage).accept(task);
+            String report = artifacts.savedReport(task).orElseGet(() -> agentFor(stage).apply(task));
+            artifacts.generate(task, report);
             workflowTaskService.updateTaskStatus(
                     projectId, workflowId, task.getId(),
                     TaskStatus.COMPLETED, userPrincipal
@@ -91,7 +108,7 @@ public class WorkflowStageExecutionService {
         }
     }
 
-    private Consumer<WorkflowTask> agentFor(TaskStage stage) {
+    private Function<WorkflowTask, String> agentFor(TaskStage stage) {
         return switch (stage) {
             case REQUIREMENT -> requirementAgentService::execute;
             case ARCHITECTURE -> architectureAgentService::execute;
