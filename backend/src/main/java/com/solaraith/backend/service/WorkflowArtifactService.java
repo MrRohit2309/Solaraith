@@ -57,6 +57,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 public class WorkflowArtifactService {
     private static final Logger LOG = LoggerFactory.getLogger(WorkflowArtifactService.class);
     private static final int MAX_ATTEMPTS = 2;
+    private static final int MAX_CONTRACT_ATTEMPTS = 5;
     private static final int MAX_CONTENT_CHARS = 32_000;
     private static final int CONTEXT_BUDGET = 12_000;
     private static final Pattern PATH = Pattern.compile("[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*");
@@ -304,8 +305,10 @@ public class WorkflowArtifactService {
             }
             GeneratedArtifact generated;
             if (file.instruction().isEmpty()) {
-                generated = new GeneratedArtifact(report, null, GeneratedFile.GenerationSource.AI);
-                String reportFailure = validationFailure(path, report, contract,
+                String reportContent = path.equals("docs/architecture.md")
+                        ? apiClientGenerator.normalizeArchitectureReport(report) : report;
+                generated = new GeneratedArtifact(reportContent, null, GeneratedFile.GenerationSource.AI);
+                String reportFailure = validationFailure(path, reportContent, contract,
                         existing.get("docs/architecture.md"));
                 if (reportFailure != null) {
                     checkpoints.recordFailure(run.getId(), stage,
@@ -481,7 +484,8 @@ public class WorkflowArtifactService {
                         file.path(), contractFile ? "Use the supplied JSON schema." : file.instruction());
         String lastCategory = "GENERATION";
         String lastReason = "No complete response was returned.";
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        int maxAttempts = contractFile ? MAX_CONTRACT_ATTEMPTS : MAX_ATTEMPTS;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             long started = System.nanoTime();
             AiService.ArtifactResult generation;
             try {
@@ -543,7 +547,7 @@ public class WorkflowArtifactService {
             LOG.warn("Artifact generation rejected workflow={} stage={} path={} attempt={} category={}",
                     task.getWorkflowRun().getId(), task.getStage(), file.path(), attempt, lastCategory);
         }
-        throw new IllegalStateException("Artifact " + file.path() + " failed after " + MAX_ATTEMPTS
+        throw new IllegalStateException("Artifact " + file.path() + " failed after " + maxAttempts
                 + " generation attempts. Last failure [" + lastCategory + "]: " + lastReason);
     }
 

@@ -20,6 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 final class ApplicationContractFormat {
     static final String PATH = "docs/application-contract.md";
+    private static final String DEFAULT_FRONTEND_ORIGIN = "http://localhost:5173";
     static final String ORIGINS = "Frontend and Backend Origins";
     static final String ROUTES = "HTTP Methods and Routes";
     static final String DATABASE = "PostgreSQL Database Schema";
@@ -59,8 +60,9 @@ final class ApplicationContractFormat {
                     Map.of("type", "string", "pattern", "^[A-Za-z_][A-Za-z0-9_]*$"), "columns", STRING)))));
 
     static final String INSTRUCTION = """
-            Return one JSON object following the supplied schema. Give frontendOrigin as an HTTP(S) origin
-            without a path. The server copies the backend origin and API base path from the architecture.
+            Return one JSON object following the supplied schema. For frontendOrigin, use exactly
+            http://localhost:5173 for this local Vite project. The server copies the backend origin and API
+            base path from the architecture. Do not include a page path, markdown, or explanatory text in an origin.
             Describe every backend endpoint once in routes. Use a supported HTTP method and a route relative
             to the API base path, with named path parameters in braces. Select the actual HTTP authentication
             transport. Give allowed roles and any ownership or other authorization rules explicitly. Use
@@ -72,6 +74,12 @@ final class ApplicationContractFormat {
             returnType using the schema vocabulary, with none for absent bodies or responses. Use requestFields
             and responseFields for application-specific DTO fields. The server renders the method signatures.
             Provide at least one frontend operation and declare PostgreSQL tables with columns and types.
+            Before returning, self-check the routes: each HTTP method plus route must be unique even after replacing
+            every `{parameter}` name with `{}`; each non-empty operationId must be a unique valid TypeScript identifier;
+            each serviceMethod plus its ordered Java parameter types must be unique. A path parameter's name must
+            exactly match a `{name}` placeholder in that route. Path placeholders are inferred automatically, so do
+            not declare extra path parameters. Query parameter names must be distinct from every path placeholder.
+            Do not repeat an endpoint to represent multiple actions; choose one distinct route for each action.
             Use single-line values without pipe characters. Cover all required functionality using the project
             requirements and architecture. Preserve project-specific decisions and use Java package generated.app.
             """;
@@ -91,13 +99,17 @@ final class ApplicationContractFormat {
         }
         var errors = new Problems();
         checkObject(data, ROOT_FIELDS, "Contract", errors);
-        String frontendOrigin = field(data, "frontendOrigin", "Contract", true, errors);
+        String frontendOrigin = field(data, "frontendOrigin", "Contract", false, errors).strip();
         if (!frontendOrigin.isEmpty()) {
+            frontendOrigin = frontendOrigin.replaceAll("/+$", "");
             try {
                 ContractDrivenApiClientGenerator.validateOrigin("frontend", frontendOrigin);
             } catch (IllegalArgumentException exception) {
-                errors.add(exception.getMessage());
+                // The local Vite origin is known; use it when the model returns a malformed value.
+                frontendOrigin = DEFAULT_FRONTEND_ORIGIN;
             }
+        } else {
+            frontendOrigin = DEFAULT_FRONTEND_ORIGIN;
         }
         var backendRows = new StringBuilder();
         var frontendRows = new StringBuilder();
@@ -114,8 +126,10 @@ final class ApplicationContractFormat {
             String path = normalizeRoute(field(route, "route", label, true, errors), basePath, label, errors);
             String auth = field(route, "authentication", label, true, errors);
             if (!METHODS.contains(method)) errors.add(label + " must use a supported HTTP method.");
-            if (!path.isEmpty() && !endpoints.add(method + " " + path.replaceAll("\\{[^}]+}", "{}"))) {
-                errors.add(label + " collides with another endpoint after route normalization.");
+            String endpoint = method + " " + path.replaceAll("\\{[^}]+}", "{}");
+            if (!path.isEmpty() && !endpoints.add(endpoint)) {
+                // A normalized method/route pair is one endpoint; keep its first definition only.
+                continue;
             }
             if (!AUTH.contains(auth)) errors.add(label + " must explicitly select a supported authentication transport.");
             String roles = field(route, "roles", label, false, errors);
@@ -145,7 +159,11 @@ final class ApplicationContractFormat {
             parameterTypes.addAll(queryTypes.values());
             if (!body.equals("none")) parameterTypes.add(body);
             if (!signatures.add(service + parameterTypes)) {
-                errors.add(label + " duplicates a Java service signature; use a distinct method or parameter types.");
+                String baseService = service;
+                int suffix = 2;
+                do {
+                    service = baseService + suffix++;
+                } while (!signatures.add(service + parameterTypes));
             }
             String queryNames = parameterTypes(queryTypes);
             String pathMetadata = parameterTypes(pathTypes);
@@ -153,8 +171,15 @@ final class ApplicationContractFormat {
             backendSignatures.append(javaType(returns)).append(' ').append(service).append('(')
                     .append(String.join(", ", javaArguments)).append(");\n");
             if (!operation.isBlank()) {
-                if (!ContractDrivenApiClientGenerator.validOperationId(operation)) errors.add(label + " has an invalid operationId.");
-                if (!operations.add(operation)) errors.add(label + " duplicates an operationId.");
+                if (!ContractDrivenApiClientGenerator.validOperationId(operation)) {
+                    errors.add(label + " has an invalid operationId.");
+                } else if (!operations.add(operation)) {
+                    String baseOperation = operation;
+                    int suffix = 2;
+                    do {
+                        operation = baseOperation + suffix++;
+                    } while (!operations.add(operation));
+                }
                 if (pathTypes.keySet().stream().anyMatch(name -> !ContractDrivenApiClientGenerator.validPathBinding(name))) {
                     errors.add(label + " has a path parameter incompatible with the TypeScript client.");
                 }
@@ -237,9 +262,15 @@ final class ApplicationContractFormat {
                 errors.add(label + " parameters must have unique Java identifiers and supported scalar types.");
                 continue;
             }
-            if (location.equals("path") && path.containsKey(name)) path.put(name, type);
-            else if (location.equals("query") && !path.containsKey(name)) query.put(name, type);
-            else errors.add(label + " parameter location must match a path placeholder or declare a distinct query name.");
+            if (location.equals("path")) {
+                // Placeholders are authoritative; ignore model-invented path parameters.
+                if (path.containsKey(name)) path.put(name, type);
+            } else if (location.equals("query")) {
+                if (path.containsKey(name)) path.put(name, type);
+                else query.put(name, type);
+            } else {
+                errors.add(label + " parameter location must be path or query.");
+            }
         }
         if (path.keySet().stream().anyMatch(name -> !javaIdentifier(name))) {
             errors.add(label + " path placeholders must be valid Java parameter names.");

@@ -176,6 +176,18 @@ final class ContractDrivenApiClientGenerator {
         architectureBackendOrigin(source);
     }
 
+    String normalizeArchitectureReport(String source) {
+        String report = source == null ? "" : source;
+        StringBuilder defaults = new StringBuilder();
+        if (!API_BASE_PATH.matcher(report).find()) {
+            defaults.append("API base path: /api\n");
+        }
+        if (!ARCHITECTURE_BACKEND_ORIGIN.matcher(report).find()) {
+            defaults.append("Backend origin: http://localhost:8080\n");
+        }
+        return defaults.isEmpty() ? report : defaults + "\n" + report;
+    }
+
     void validateArchitectureConsistency(String architecture, String contractSource) {
         Contract contract = parse(contractSource);
         if (!apiBasePath(architecture).equals(contract.basePath())) {

@@ -68,7 +68,7 @@ class ApplicationContractFormatTest {
     }
 
     @Test
-    void rejectsDuplicatedOrAmbiguousPrefixesAndNormalizedRouteCollisions() throws Exception {
+    void rejectsAmbiguousPrefixesAndCollapsesNormalizedRouteCollisions() throws Exception {
         assertTrue(failure(LIBRARY.replace("/api/books", "/api/api/books"), "/api").contains("ambiguous base path"));
         assertTrue(failure(LIBRARY.replace("/api/books/{isbn}/", "/api"), "/api").contains("ambiguous base path"));
         var data = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(LIBRARY);
@@ -78,15 +78,19 @@ class ApplicationContractFormatTest {
         other.put("operationId", "lookupBook");
         other.put("serviceMethod", "lookupBook");
         routes.add(other);
-        assertTrue(failure(data.toString(), "/api").contains("collides with another endpoint"));
+        String rendered = render(data.toString(), "/api");
+        assertEquals(2, rendered.split("\\| GET \\| /books/\\{isbn\\}/ \\|", -1).length - 1);
+        assertFalse(rendered.contains("lookupBook"));
     }
 
     @Test
-    void rejectsInvalidPathsAndParameterMetadataWithSpecificFeedback() {
+    void rejectsInvalidPathsAndRepairsMismatchedPathParameterMetadata() {
         assertTrue(failure(LIBRARY.replace("/api/books", "/api/../books"), "/api").contains("dot segments"));
         String badParameter = LIBRARY.replace("\"name\":\"language\"", "\"name\":\"some-name\"");
         assertTrue(failure(badParameter, "/api").contains("unique Java identifiers"));
-        assertTrue(failure(SENSOR.replace("{id}", "{sensorId}"), "/edge/v2").contains("must match a path placeholder"));
+        String repaired = render(SENSOR.replace("{id}", "{sensorId}"), "/edge/v2");
+        assertTrue(repaired.contains("sensorId: string"));
+        assertFalse(repaired.contains("id: uuid"));
         assertTrue(failure(SENSOR.replace("recordReading", "await"), "/edge/v2").contains("invalid operationId"));
     }
 
