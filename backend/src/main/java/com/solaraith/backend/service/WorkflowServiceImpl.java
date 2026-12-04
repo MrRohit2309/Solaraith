@@ -57,9 +57,16 @@ public class WorkflowServiceImpl implements WorkflowService {
             UUID projectId,
             UserPrincipal userPrincipal
     ) {
+        return createWorkflow(projectId, userPrincipal, com.solaraith.backend.entity.WorkflowMode.FULL_STACK);
+    }
+
+    @Override
+    @Transactional
+    public WorkflowResponse createWorkflow(UUID projectId, UserPrincipal userPrincipal,
+            com.solaraith.backend.entity.WorkflowMode mode) {
         Project project = getOwnedProject(projectId, userPrincipal);
 
-        WorkflowRun workflowRun = new WorkflowRun(project);
+        WorkflowRun workflowRun = new WorkflowRun(project, mode);
 
         /*
          * Create one task for every engineering stage.

@@ -8,6 +8,7 @@ import java.util.UUID;
 
 public class WorkflowResponse {
 
+    private com.solaraith.backend.entity.WorkflowMode mode = com.solaraith.backend.entity.WorkflowMode.FULL_STACK;
     private UUID id;
     private UUID projectId;
     private WorkflowStatus status;
@@ -32,13 +33,19 @@ public class WorkflowResponse {
     }
 
     public static WorkflowResponse fromEntity(WorkflowRun workflowRun) {
-        return new WorkflowResponse(
+        var response = new WorkflowResponse(
                 workflowRun.getId(),
                 workflowRun.getProject().getId(),
                 workflowRun.getStatus(),
                 workflowRun.getCreatedAt(),
                 workflowRun.getUpdatedAt()
         );
+        response.mode = workflowRun.getMode();
+        return response;
+    }
+
+    public com.solaraith.backend.entity.WorkflowMode getMode() {
+        return mode;
     }
 
     public UUID getId() {

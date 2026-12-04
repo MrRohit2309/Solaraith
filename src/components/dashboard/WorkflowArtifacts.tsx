@@ -1,3 +1,4 @@
+import WebsitePreview from "./WebsitePreview";
 import { useEffect, useState } from "react";
 import {
   downloadWorkflowArtifacts,
@@ -19,6 +20,10 @@ export default function WorkflowArtifacts({
   const [selectedPath, setSelectedPath] = useState("");
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(false);
+  const [showSource, setShowSource] = useState(workflow.mode !== "FRONTEND_FIRST");
+  const [previewKey, setPreviewKey] = useState("");
+  const websiteKey = `${projectId}/${workflow.id}`;
+  const websiteCompleted = workflow.mode === "FRONTEND_FIRST" && workflow.status === "COMPLETED";
   const matchingFile = files?.find(file => file.path === selectedPath) ?? files?.[0];
 
   useEffect(() => {
@@ -62,20 +67,43 @@ export default function WorkflowArtifacts({
     <section className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Generated deliverables</h2>
+        <div className="flex flex-wrap gap-2">
+        {websiteCompleted && (
+          <button type="button" aria-expanded={previewKey === websiteKey}
+            onClick={() => setPreviewKey(previewKey === websiteKey ? "" : websiteKey)}
+            className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">
+            {previewKey === websiteKey ? "Close Website Preview" : "Preview Website"}
+          </button>
+        )}
+        {!!files?.length && (
+          <button type="button" aria-expanded={showSource} onClick={() => setShowSource(!showSource)}
+            className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">
+            {showSource ? "Hide Source Code" : "View Source Code"}
+          </button>
+        )}
         {!!files?.length && (
           <button type="button" onClick={download} disabled={downloading}
             className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">
             {downloading ? "Downloading…" : "Download ZIP"}
           </button>
         )}
+        </div>
       </div>
+      {workflow.mode === "FRONTEND_FIRST" && workflow.status === "PENDING" && (
+        <p className="mt-3 break-all text-xs text-[var(--muted-foreground)]">
+          Workflow approval scope <code>{websiteKey}</code>
+        </p>
+      )}
+      {websiteCompleted && previewKey === websiteKey && (
+        <WebsitePreview key={websiteKey} projectId={projectId} workflowId={workflow.id} />
+      )}
       {error && <p role="alert" className="mt-3 text-sm text-red-500">{error}</p>}
       {!error && !files && <p className="mt-3 text-sm">Loading deliverables…</p>}
       {!!files?.length && workflow.status !== "COMPLETED" && (
         <p className="mt-3 text-sm">This ZIP contains only the files saved so far.</p>
       )}
       {!error && files?.length === 0 && <p className="mt-3 text-sm">No files have been saved for this workflow.</p>}
-      {matchingFile && (
+      {matchingFile && showSource && (
         <>
           <label htmlFor="workflow-artifact" className="mt-4 block text-sm">
             File

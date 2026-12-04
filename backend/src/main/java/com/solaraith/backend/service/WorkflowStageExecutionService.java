@@ -89,8 +89,12 @@ public class WorkflowStageExecutionService {
                 task.setStatus(TaskStatus.RUNNING);
             }
 
-            String report = artifacts.savedReport(task).orElseGet(() -> agentFor(stage).apply(task));
-            artifacts.generate(task, report);
+            if (task.getWorkflowRun().getMode() == com.solaraith.backend.entity.WorkflowMode.FRONTEND_FIRST) {
+                artifacts.generateWebsite(task);
+            } else {
+                String report = artifacts.savedReport(task).orElseGet(() -> agentFor(stage).apply(task));
+                artifacts.generate(task, report);
+            }
             workflowTaskService.updateTaskStatus(
                     projectId, workflowId, task.getId(),
                     TaskStatus.COMPLETED, userPrincipal

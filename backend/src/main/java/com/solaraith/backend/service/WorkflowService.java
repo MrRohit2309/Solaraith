@@ -15,6 +15,9 @@ public interface WorkflowService {
             UserPrincipal userPrincipal
     );
 
+    WorkflowResponse createWorkflow(UUID projectId, UserPrincipal userPrincipal,
+            com.solaraith.backend.entity.WorkflowMode mode);
+
     List<WorkflowResponse> getWorkflows(
             UUID projectId,
             UserPrincipal userPrincipal

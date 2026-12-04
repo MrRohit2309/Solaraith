@@ -135,6 +135,25 @@ class WorkflowStageExecutionServiceTest {
         org.mockito.Mockito.verifyNoInteractions(requirementAgentService, artifacts, workflowTaskService);
     }
 
+    @Test
+    void completesWebsiteStageThroughWebsiteArtifacts() {
+        task.setWorkflowRun(new WorkflowRun(new Project(), com.solaraith.backend.entity.WorkflowMode.FRONTEND_FIRST));
+        service().executeStage(projectId, workflowId, user, TaskStage.REQUIREMENT);
+        verify(artifacts).generateWebsite(task);
+        org.mockito.Mockito.verifyNoInteractions(requirementAgentService);
+        assertEquals(TaskStatus.COMPLETED, task.getStatus());
+    }
+
+    @Test
+    void failsWebsiteStageWhenItsBuildFails() {
+        task.setWorkflowRun(new WorkflowRun(new Project(), com.solaraith.backend.entity.WorkflowMode.FRONTEND_FIRST));
+        doThrow(new IllegalArgumentException("TypeScript build failed")).when(artifacts).generateWebsite(task);
+        assertThrows(IllegalArgumentException.class,
+                () -> service().executeStage(projectId, workflowId, user, TaskStage.REQUIREMENT));
+        verify(workflowTaskService, never()).updateTaskStatus(projectId, workflowId, taskId, TaskStatus.COMPLETED, user);
+        assertEquals(TaskStatus.FAILED, task.getStatus());
+    }
+
     private WorkflowStageExecutionService service() {
         return new WorkflowStageExecutionService(
                 workflowTaskRepository,

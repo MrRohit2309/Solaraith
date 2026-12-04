@@ -32,6 +32,30 @@ server:
 
 # Application & Security environment bindings (No hardcoded credentials)
 app:
+  generation:
+    deterministic-scaffolds: ${APP_GENERATION_DETERMINISTIC_SCAFFOLDS:false}
+    # Optional app.generation.default and app.generation.capabilities.<capability> keys:
+    # provider, model, context, max-output, temperature, timeout (for example 45s).
+    # Capabilities: requirements, architecture, route-inventory, endpoint-metadata,
+    # frontend, website, backend, database, testing, code-review, devops.
+    website:
+      tooling-root: ${SOLARAITH_WEBSITE_TOOLING_ROOT:}
+      deterministic-styling: ${SOLARAITH_WEBSITE_DETERMINISTIC_STYLING:false}
+    remote:
+      gemini-free-tier: ${SOLARAITH_GEMINI_FREE_TIER:false}
+      gemini-daily-limit: ${SOLARAITH_GEMINI_DAILY_LIMIT:}
+      gemini-daily-remaining: ${SOLARAITH_GEMINI_DAILY_REMAINING:}
+      enabled: ${SOLARAITH_REMOTE_ENABLED:false}
+      allowed-workflows: ${SOLARAITH_REMOTE_ALLOWED_WORKFLOWS:}
+      endpoint: ${SOLARAITH_REMOTE_ENDPOINT:}
+      model: ${SOLARAITH_REMOTE_MODEL:}
+      output-limit-field: ${SOLARAITH_REMOTE_OUTPUT_LIMIT_FIELD:max_completion_tokens}
+      structured-output: ${SOLARAITH_REMOTE_STRUCTURED_OUTPUT:json-schema}
+      max-requests: ${SOLARAITH_REMOTE_MAX_REQUESTS:}
+      max-tokens: ${SOLARAITH_REMOTE_MAX_TOKENS:}
+      max-estimated-cost-usd: ${SOLARAITH_REMOTE_MAX_ESTIMATED_COST_USD:}
+      input-usd-per-million-tokens: ${SOLARAITH_REMOTE_INPUT_USD_PER_MILLION_TOKENS:}
+      output-usd-per-million-tokens: ${SOLARAITH_REMOTE_OUTPUT_USD_PER_MILLION_TOKENS:}
   jwt:
     secret: ${JWT_SECRET:}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}

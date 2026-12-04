@@ -55,7 +55,7 @@ class RequirementAgentServiceTest {
 
     @Test
     void executeCallsAiServiceAndPersistsGeneratedOutput() {
-        when(aiService.generate(any())).thenReturn(
+        when(aiService.generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.REQUIREMENTS))).thenReturn(
                 "1. Functional Requirements\n- Discover internships"
         );
 
@@ -77,7 +77,7 @@ class RequirementAgentServiceTest {
                         && prompt.contains(
                                 "8. Ambiguities / Missing Information"
                         )
-        ));
+        ), org.mockito.ArgumentMatchers.eq(GenerationCapability.REQUIREMENTS));
         ArgumentCaptor<AgentLog> logCaptor = ArgumentCaptor.forClass(
                 AgentLog.class
         );
@@ -98,14 +98,14 @@ class RequirementAgentServiceTest {
                 () -> service().execute(task)
         );
 
-        verify(aiService, never()).generate(any());
+        verify(aiService, never()).generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.REQUIREMENTS));
         verify(agentLogRepository, never()).save(any());
     }
 
     @Test
     void executeLogsAndPropagatesAiServiceFailure() {
         RuntimeException failure = new RuntimeException("provider unavailable");
-        when(aiService.generate(any())).thenThrow(failure);
+        when(aiService.generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.REQUIREMENTS))).thenThrow(failure);
 
         assertEquals(
                 failure,
@@ -125,7 +125,7 @@ class RequirementAgentServiceTest {
 
     @Test
     void executeRejectsBlankGeneratedOutputAndLogsFailure() {
-        when(aiService.generate(any())).thenReturn(" \n ");
+        when(aiService.generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.REQUIREMENTS))).thenReturn(" \n ");
 
         assertThrows(
                 IllegalStateException.class,
@@ -148,7 +148,7 @@ class RequirementAgentServiceTest {
                 () -> service().execute(task)
         );
 
-        verify(aiService, never()).generate(any());
+        verify(aiService, never()).generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.REQUIREMENTS));
     }
 
     private RequirementAgentService service() {

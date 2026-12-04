@@ -41,6 +41,6 @@ class WorkflowExecutionServiceTest {
     }
 
     private WorkflowExecutionService service() {
-        return new WorkflowExecutionService(stageExecutionService);
+        return new WorkflowExecutionService(stageExecutionService, new RemoteGenerationLimits(new org.springframework.mock.env.MockEnvironment()));
     }
 }

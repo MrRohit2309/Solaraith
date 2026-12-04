@@ -67,11 +67,11 @@ class WorkflowArtifactServiceTest {
               "routes": [
                 {"method":"GET","route":"/events","authentication":"none","roles":"","authorization":"",
                  "requestFields":"","responseFields":"id, name","operationId":"getEvents",
-                 "serviceMethod":"findEvents","parameters":[],"requestBodyType":"none","returnType":"array"},
+                 "serviceMethod":"findEvents","pathParameterTypes":[],"queryParameters":[],"requestBodyType":"none","returnType":"array"},
                 {"method":"GET","route":"/events/{id}","authentication":"Bearer","roles":"Organizer",
                  "authorization":"Organizer owns the event",
                  "requestFields":"","responseFields":"id, name","operationId":"getEvent",
-                 "serviceMethod":"findEvent","parameters":[],"requestBodyType":"none","returnType":"object"}
+                 "serviceMethod":"findEvent","pathParameterTypes":[],"queryParameters":[],"requestBodyType":"none","returnType":"object"}
               ],
               "tables": [{"table":"events","columns":"id bigint, name text"}]
             }
@@ -392,6 +392,22 @@ class WorkflowArtifactServiceTest {
     }
 
     @Test
+    void optInScaffoldsUseDeterministicProvenanceAndKeepBusinessSourceAiGenerated() {
+        var task = task();
+        stubFrontendFiles("body { margin: 0; }");
+        var optIn = new WorkflowArtifactService(ai, repository, mapper, checkpoints, apiClientGenerator, true);
+        optIn.generate(task, "Frontend report");
+
+        var id = task.getWorkflowRun().getId();
+        verify(checkpoints).save(eq(id), eq(TaskStage.FRONTEND), eq(PACKAGE_PATH),
+                eq(DeterministicScaffolds.artifact(PACKAGE_PATH).orElseThrow()), eq(GeneratedFile.GenerationSource.DETERMINISTIC));
+        verify(checkpoints).save(eq(id), eq(TaskStage.FRONTEND), eq("frontend/tsconfig.json"),
+                anyString(), eq(GeneratedFile.GenerationSource.DETERMINISTIC), anyString());
+        verify(ai, never()).generateArtifact(anyString(), isNull(), eq("frontend/src/main.tsx"));
+        verify(ai).generateArtifact(anyString(), isNull(), eq("frontend/src/App.tsx"));
+    }
+
+    @Test
     void generatesMissingAppAndUsesDeterministicNativeFetchClient() {
         var task = task();
         stubFrontendFiles("body { margin: 0; }");
@@ -409,13 +425,42 @@ class WorkflowArtifactServiceTest {
                 eq("frontend/src/App.tsx"), eq(APP.strip()), anyString());
     }
 
+    private static final String EXPLICIT_ENDPOINTS = """
+            GET /events (operation getEvents): optional integer query page.
+            GET /events/{id} (operation getEvent): Bearer; Allow Organizer role.
+            """;
+
+    private RequirementsCoverage explicitCoverage(WorkflowRun run) {
+        run.getProject().setDescription(EXPLICIT_ENDPOINTS);
+        return RequirementsCoverage.explicit(EXPLICIT_ENDPOINTS, "/api");
+    }
+
+    private String tracedInventory(RequirementsCoverage coverage) {
+        return ContractGenerationPlanTest.INVENTORY
+                .replace("\"getEvents\",", "\"getEvents\",\"requirementIds\":[\"" + coverage.ids().get(0) + "\"],")
+                .replace("\"getEvent\",", "\"getEvent\",\"requirementIds\":[\"" + coverage.ids().get(1) + "\"],");
+    }
+
     @Test
     void recoversFromLegacyArchitectureAndContractThroughTheNormalReportSelection() {
         var run = task().getWorkflowRun();
         var architectureTask = new WorkflowTask(run, TaskStage.ARCHITECTURE);
         architectureTask.setStatus(TaskStatus.COMPLETED);
         String legacyArchitecture = "Spring Boot exposes REST APIs. Users sign in with username and password.";
-        String repairedContract = ApplicationContractFormat.render(mapper, CONTRACT_DATA, "/api", "http://localhost:8080");
+        var coverage = explicitCoverage(run);
+        var inventory = ContractGenerationPlan.readInventory(mapper, tracedInventory(coverage), "/api", true);
+        var first = new ContractGenerationPlan.EndpointUnit(inventory.endpoints().getFirst(), coverage);
+        var second = new ContractGenerationPlan.EndpointUnit(inventory.endpoints().getLast(), coverage);
+        String firstResult = "{\"returnType\":\"array\",\"responseFields\":\"id, name\"}";
+        String secondResult = "{\"pathTypes\":{\"id\":\"default\"},\"queryParameters\":[],\"returnType\":\"object\",\"responseFields\":\"id, name\"}";
+        String tables = "{\"tables\":[{\"table\":\"events\",\"columns\":\"id bigint, name text\"}]}";
+        var merged = mapper.createObjectNode();
+        var endpoints = merged.putObject("endpoints");
+        endpoints.set("endpoint1", first.read(mapper, firstResult));
+        endpoints.set("endpoint2", second.read(mapper, secondResult));
+        merged.set("tables", readFixture(tables).path("tables"));
+        String repairedContract = ContractGenerationPlan.assemble(mapper, inventory, merged.toString(),
+                "/api", "http://localhost:8080");
         String legacyContract = CONTRACT.replace("API base path: /api\n", "")
                 .replace("| GET | /events | none |  |", "| GET | /events | Username/Password |  |")
                 .replace("| GET | /events | getEvents |  |", "| GET | /events/{id} | getEvent |  |");
@@ -423,8 +468,11 @@ class WorkflowArtifactServiceTest {
                 checkpoint(run, "docs/requirements.md", "md", "Requirements", 1),
                 checkpoint(run, "docs/architecture.md", "md", legacyArchitecture, 2),
                 checkpoint(run, CONTRACT_PATH, "md", legacyContract, 3)));
-        when(ai.generateArtifact(anyString(), eq(ApplicationContractFormat.SCHEMA), eq(CONTRACT_PATH)))
-                .thenReturn(generated("{}"), generated(CONTRACT_DATA));
+        when(ai.generateArtifact(anyString(), eq(ContractGenerationPlan.coverageSchema(coverage, coverage.ids())), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class)))
+                .thenReturn(generated(tracedInventory(coverage)));
+        when(ai.generateArtifact(anyString(), eq(first.schema()), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class))).thenReturn(generated(firstResult));
+        when(ai.generateArtifact(anyString(), eq(second.schema()), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class))).thenReturn(generated("{}"), generated(secondResult));
+        when(ai.generateArtifact(anyString(), eq(ContractGenerationPlan.TABLE_SCHEMA), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class))).thenReturn(generated(tables));
 
         assertEquals(Optional.of(TaskStage.ARCHITECTURE),
                 service.invalidCompletedStage(run.getId(), List.of(architectureTask)));
@@ -444,11 +492,13 @@ class WorkflowArtifactServiceTest {
         verify(checkpoints).replaceInvalid(eq(run.getId()), eq(TaskStage.ARCHITECTURE),
                 eq("docs/architecture.md"), eq(ARCHITECTURE), eq(legacyArchitecture), anyString());
         var contractPrompt = ArgumentCaptor.forClass(String.class);
-        verify(ai, times(2)).generateArtifact(contractPrompt.capture(), eq(ApplicationContractFormat.SCHEMA), eq(CONTRACT_PATH));
-        assertTrue(contractPrompt.getValue().contains(ARCHITECTURE.strip()));
+        verify(ai).generateArtifact(anyString(), eq(ContractGenerationPlan.coverageSchema(coverage, coverage.ids())), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class));
+        verify(ai).generateArtifact(anyString(), eq(first.schema()), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class));
+        verify(ai, times(2)).generateArtifact(contractPrompt.capture(), eq(second.schema()), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class));
+        assertTrue(contractPrompt.getValue().contains("GET /events/{id}"));
+        assertFalse(contractPrompt.getValue().contains("optional integer query page"));
         assertFalse(contractPrompt.getValue().contains(legacyContract.strip()));
-        assertTrue(contractPrompt.getValue().contains("Contract frontendOrigin"));
-        assertTrue(contractPrompt.getValue().contains("Contract tables"));
+        assertTrue(contractPrompt.getValue().contains("endpoint2 GET /events/{id} is missing fields"));
         assertTrue(apiClientGenerator.generate(repairedContract).contains("getEvent"));
         assertTrue(repairedContract.contains("Organizer owns the event"));
         verify(checkpoints).replaceInvalid(eq(run.getId()), eq(TaskStage.ARCHITECTURE),
@@ -460,13 +510,13 @@ class WorkflowArtifactServiceTest {
         String invalid = CONTRACT_DATA
                 .replace("\"Bearer\"", "\"Username/Password\"")
                 .replace("\"GET\"", "\"FETCH\"")
-                .replace("\"parameters\":[]", "\"parameters\":[{\"name\":\"other\",\"type\":\"string\",\"location\":\"path\"}]")
+                .replace("\"pathParameterTypes\":[]", "\"pathParameterTypes\":[{\"name\":\"other\",\"type\":\"string\"}]")
                 .replace("id bigint, name text", "");
         var failure = assertThrows(IllegalArgumentException.class,
                 () -> ApplicationContractFormat.render(mapper, invalid, "/api", "http://localhost:8080"));
         assertTrue(failure.getMessage().contains("supported HTTP method"));
         assertTrue(failure.getMessage().contains("supported authentication transport"));
-        assertTrue(failure.getMessage().contains("parameter location must match a path placeholder"));
+        assertTrue(failure.getMessage().contains("does not match a placeholder"));
         assertTrue(failure.getMessage().contains("Table [1] columns"));
     }
 
@@ -475,10 +525,11 @@ class WorkflowArtifactServiceTest {
         var frontendTask = task();
         var run = frontendTask.getWorkflowRun();
         var architectureTask = new WorkflowTask(run, TaskStage.ARCHITECTURE);
+        var coverage = explicitCoverage(run);
         String invalidContract = CONTRACT.replace("## Frontend and Backend Origins", "## Origins");
         var previous = new GeneratedFile(run.getProject(), CONTRACT_PATH, "md", invalidContract, 1);
         when(repository.findByWorkflowRunId(run.getId())).thenReturn(List.of(previous));
-        when(ai.generateArtifact(anyString(), eq(ApplicationContractFormat.SCHEMA), eq(CONTRACT_PATH)))
+        when(ai.generateArtifact(anyString(), eq(ContractGenerationPlan.coverageSchema(coverage, coverage.ids())), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class)))
                 .thenReturn(generated(invalidContract), generated(invalidContract));
         architectureTask.setStatus(TaskStatus.RUNNING);
         var architectureAgent = mock(ArchitectureAgentService.class);
@@ -509,9 +560,10 @@ class WorkflowArtifactServiceTest {
         var frontendTask = task();
         var run = frontendTask.getWorkflowRun();
         var architectureTask = new WorkflowTask(run, TaskStage.ARCHITECTURE);
-        String conflicting = CONTRACT_DATA.replace("/events", "/api/api/events");
+        var coverage = explicitCoverage(run);
+        String conflicting = tracedInventory(coverage).replace("/api/events", "/api/api/events");
         when(repository.findByWorkflowRunId(run.getId())).thenReturn(List.of());
-        when(ai.generateArtifact(anyString(), eq(ApplicationContractFormat.SCHEMA), eq(CONTRACT_PATH)))
+        when(ai.generateArtifact(anyString(), eq(ContractGenerationPlan.coverageSchema(coverage, coverage.ids())), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class)))
                 .thenReturn(generated(conflicting), generated(conflicting));
 
         var failure = assertThrows(IllegalStateException.class,
@@ -520,6 +572,53 @@ class WorkflowArtifactServiceTest {
         assertTrue(failure.getMessage().contains("ambiguous base path"));
         verify(checkpoints, never()).save(eq(run.getId()), eq(TaskStage.ARCHITECTURE),
                 eq(CONTRACT_PATH), anyString(), anyString());
+    }
+
+    @Test
+    void exhaustedMetadataRetriesDoNotRegenerateInventoryOrPersistAContract() {
+        var run = task().getWorkflowRun();
+        var architectureTask = new WorkflowTask(run, TaskStage.ARCHITECTURE);
+        var coverage = explicitCoverage(run);
+        var inventory = ContractGenerationPlan.readInventory(mapper, tracedInventory(coverage), "/api", true);
+        var metadataSchema = new ContractGenerationPlan.EndpointUnit(inventory.endpoints().getFirst(), coverage).schema();
+        when(ai.generateArtifact(anyString(), eq(ContractGenerationPlan.coverageSchema(coverage, coverage.ids())), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class)))
+                .thenReturn(generated(tracedInventory(coverage)));
+        when(ai.generateArtifact(anyString(), eq(metadataSchema), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class)))
+                .thenReturn(generated("{}"));
+
+        var failure = assertThrows(IllegalStateException.class, () -> service.generate(architectureTask, ARCHITECTURE));
+
+        assertTrue(failure.getMessage().contains("metadata endpoint1"));
+        verify(ai).generateArtifact(anyString(), eq(ContractGenerationPlan.coverageSchema(coverage, coverage.ids())), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class));
+        verify(ai, times(2)).generateArtifact(anyString(), eq(metadataSchema), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class));
+        verify(checkpoints, never()).save(eq(run.getId()), eq(TaskStage.ARCHITECTURE),
+                eq(CONTRACT_PATH), anyString(), anyString());
+    }
+
+    @Test
+    void incompleteCoverageExhaustsInventoryBudgetBeforeRequestingMetadata() {
+        var run = task().getWorkflowRun();
+        var coverage = explicitCoverage(run);
+        var architecture = new WorkflowTask(run, TaskStage.ARCHITECTURE);
+        String partial = tracedInventory(coverage);
+        var root = (com.fasterxml.jackson.databind.node.ObjectNode) readFixture(partial);
+        ((com.fasterxml.jackson.databind.node.ArrayNode) root.path("routes")).remove(1);
+        when(ai.generateArtifact(anyString(), anyMap(), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class))).thenReturn(generated(root.toString()));
+
+        var failure = assertThrows(IllegalStateException.class, () -> service.generate(architecture, ARCHITECTURE));
+        assertTrue(failure.getMessage().contains("Uncovered mandatory requirements"));
+        var prompt = ArgumentCaptor.forClass(String.class);
+        verify(ai, times(2)).generateArtifact(prompt.capture(), anyMap(), eq(CONTRACT_PATH), org.mockito.ArgumentMatchers.any(GenerationCapability.class));
+        assertTrue(prompt.getValue().contains("Preserve these accepted endpoints"));
+        verify(checkpoints, never()).save(eq(run.getId()), eq(TaskStage.ARCHITECTURE), eq(CONTRACT_PATH), anyString(), anyString());
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode readFixture(String json) {
+        try {
+            return mapper.readTree(json);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            throw new AssertionError(ex);
+        }
     }
 
     @Test

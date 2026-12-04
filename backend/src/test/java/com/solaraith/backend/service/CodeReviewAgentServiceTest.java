@@ -74,12 +74,12 @@ class CodeReviewAgentServiceTest {
     @Test
     void validInputUsesAllEvidenceRequestsSectionsAndPersistsInfo() {
         stubAllOutputs();
-        when(aiService.generate(any())).thenReturn("A review strategy");
+        when(aiService.generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.CODE_REVIEW))).thenReturn("A review strategy");
 
         assertEquals("A review strategy", service().execute(reviewTask));
 
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-        verify(aiService).generate(prompt.capture());
+        verify(aiService).generate(prompt.capture(), org.mockito.ArgumentMatchers.eq(GenerationCapability.CODE_REVIEW));
         String value = prompt.getValue();
         assertTrue(value.contains(
                 "Users manage software projects and run AI workflows."
@@ -111,7 +111,7 @@ class CodeReviewAgentServiceTest {
                 IllegalArgumentException.class,
                 () -> service().execute(reviewTask)
         );
-        verify(aiService, never()).generate(any());
+        verify(aiService, never()).generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.CODE_REVIEW));
     }
 
     @Test
@@ -126,7 +126,7 @@ class CodeReviewAgentServiceTest {
                     IllegalArgumentException.class,
                     () -> service().execute(reviewTask)
             );
-            verify(aiService, never()).generate(any());
+            verify(aiService, never()).generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.CODE_REVIEW));
             clearInvocations();
         }
     }
@@ -146,7 +146,7 @@ class CodeReviewAgentServiceTest {
                     IllegalArgumentException.class,
                     () -> service().execute(reviewTask)
             );
-            verify(aiService, never()).generate(any());
+            verify(aiService, never()).generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.CODE_REVIEW));
             if (index < PREREQUISITES.length - 1) {
                 stubOutput(index);
             }
@@ -157,7 +157,7 @@ class CodeReviewAgentServiceTest {
     @Test
     void blankAiOutputIsRejectedAndLogged() {
         stubAllOutputs();
-        when(aiService.generate(any())).thenReturn(" ");
+        when(aiService.generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.CODE_REVIEW))).thenReturn(" ");
 
         assertThrows(
                 IllegalStateException.class,
@@ -170,7 +170,7 @@ class CodeReviewAgentServiceTest {
     void aiFailureIsLoggedAndPropagated() {
         stubAllOutputs();
         RuntimeException failure = new RuntimeException("provider unavailable");
-        when(aiService.generate(any())).thenThrow(failure);
+        when(aiService.generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.CODE_REVIEW))).thenThrow(failure);
 
         assertEquals(
                 failure,
@@ -190,7 +190,7 @@ class CodeReviewAgentServiceTest {
                 IllegalStateException.class,
                 () -> service().execute(reviewTask)
         );
-        verify(aiService, never()).generate(any());
+        verify(aiService, never()).generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.CODE_REVIEW));
     }
 
     private void stubAllOutputs() {

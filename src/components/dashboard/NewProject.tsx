@@ -1,3 +1,4 @@
+import type { WorkflowMode } from "../../types/workflow";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -125,6 +126,7 @@ function SelectField({
 export default function NewProject() {
   const navigate = useNavigate();
 
+  const [workflowMode, setWorkflowMode] = useState<WorkflowMode>("FULL_STACK");
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
   const [projectType, setProjectType] = useState(projectTypes[0]);
@@ -159,7 +161,7 @@ export default function NewProject() {
       sessionStorage.setItem("solaraith_selected_project_id", project.id);
 
       if (!retry || (await getWorkflows(project.id)).length === 0) {
-        await createWorkflow(project.id);
+        await createWorkflow(project.id, workflowMode);
       }
       setGenerated(true);
 
@@ -344,6 +346,21 @@ export default function NewProject() {
               </div>
             </div>
 
+            <div className="mt-7">
+              <label htmlFor="new-project-workflow-mode" className="block text-sm font-semibold">Workflow mode</label>
+              <select id="new-project-workflow-mode" value={workflowMode} disabled={isGenerating || generated}
+                onChange={event => setWorkflowMode(event.target.value === "FRONTEND_FIRST" ? "FRONTEND_FIRST" : "FULL_STACK")}
+                className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-sm">
+                <option value="FULL_STACK">Full-stack application</option>
+                <option value="FRONTEND_FIRST">Website</option>
+              </select>
+              {workflowMode === "FRONTEND_FIRST" && (
+                <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+                  React and TypeScript website with browser-local data. Backend and database implementation are deferred.
+                </p>
+              )}
+            </div>
+            {workflowMode === "FULL_STACK" && <>
             {/* Technology */}
             <div className="mt-9 border-t border-[var(--border)] pt-7">
               <div className="flex items-center gap-3">
@@ -407,6 +424,8 @@ export default function NewProject() {
               </div>
             </div>
 
+            </>}
+
             {/* Generate */}
             <div className="mt-7 border-t border-[var(--border)] pt-6">
               <button
@@ -422,10 +441,10 @@ export default function NewProject() {
                 <Sparkles className="h-4 w-4" />
 
                 {generated
-                  ? "Project Generation Started"
+                  ? "Project and Workflow Created"
                   : isGenerating
                     ? "Creating Project..."
-                    : "Generate Project"}
+                    : workflowMode === "FRONTEND_FIRST" ? "Create Website Workflow" : "Generate Project"}
 
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </button>

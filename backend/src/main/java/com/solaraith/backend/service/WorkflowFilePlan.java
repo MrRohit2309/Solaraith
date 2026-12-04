@@ -16,7 +16,7 @@ final class WorkflowFilePlan {
         return switch (stage) {
             case REQUIREMENT -> List.of(new PlannedFile("docs/requirements.md", ""));
             case ARCHITECTURE -> List.of(new PlannedFile("docs/architecture.md", ""),
-                    new PlannedFile(ApplicationContractFormat.PATH, ApplicationContractFormat.INSTRUCTION));
+                    new PlannedFile(ApplicationContractFormat.PATH, "Generate the validated route inventory and endpoint metadata."));
             case FRONTEND -> List.of(
                     new PlannedFile("frontend/package.json", "Return valid JSON only. Declare React and React DOM runtime dependencies and Vite as a development dependency. "
                             + "Set private=true, type=module, dev script `vite`, build script `vite build`. Add no unplanned dependencies."),

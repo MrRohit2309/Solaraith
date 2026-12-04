@@ -12,5 +12,6 @@ import java.util.UUID;
 public interface GeneratedFileRepository extends JpaRepository<GeneratedFile, UUID> {
     List<GeneratedFile> findByProjectId(UUID projectId);
     List<GeneratedFile> findByWorkflowRunId(UUID workflowRunId);
+    List<GeneratedFile> findByProjectIdAndWorkflowRunId(UUID projectId, UUID workflowRunId);
     Optional<GeneratedFile> findByProjectIdAndPath(UUID projectId, String path);
 }

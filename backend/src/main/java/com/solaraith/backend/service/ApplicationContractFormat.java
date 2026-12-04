@@ -26,56 +26,20 @@ final class ApplicationContractFormat {
     static final String SIGNATURES = "Java Service Signatures";
     static final List<String> SECTIONS = List.of(ORIGINS, ROUTES, DATABASE, SIGNATURES);
     static final List<String> METHODS = List.of("GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE");
-    private static final List<String> AUTH = List.of("none", "Bearer", "Basic", "cookie", "caller-managed custom");
+    static final List<String> AUTH = List.of("none", "Bearer", "Basic", "cookie", "caller-managed custom");
     private static final List<String> ROUTE_FIELDS = List.of("method", "route", "authentication", "roles",
             "authorization", "requestFields", "responseFields", "operationId", "serviceMethod",
-            "parameters", "requestBodyType", "returnType");
+            "pathParameterTypes", "queryParameters", "requestBodyType", "returnType", "businessOperation", "requirementReferences");
     private static final List<String> TABLE_FIELDS = List.of("table", "columns");
     private static final List<String> ROOT_FIELDS = List.of("frontendOrigin", "routes", "tables");
     static final Pattern ROUTE = Pattern.compile(
             "^/(?:(?:[A-Za-z0-9._~-]+|\\{[A-Za-z][A-Za-z0-9_]*\\})"
                     + "(?:/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z][A-Za-z0-9_]*\\}))*/?)?$");
     private static final Pattern OPERATION_ID = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*");
-    private static final List<String> PARAMETER_FIELDS = List.of("name", "type", "location");
-    private static final List<String> SCALAR_TYPES = List.of("string", "integer", "number", "boolean", "uuid");
-    private static final List<String> DATA_TYPES =
+    private static final List<String> PARAMETER_FIELDS = List.of("name", "type");
+    static final List<String> SCALAR_TYPES = List.of("string", "integer", "number", "boolean", "uuid");
+    static final List<String> DATA_TYPES =
             List.of("none", "string", "integer", "number", "boolean", "uuid", "object", "array");
-    private static final Map<String, Object> STRING = Map.of("type", "string");
-    private static final Map<String, Object> IDENTIFIER = Map.of("type", "string", "pattern", OPERATION_ID.pattern());
-    static final Map<String, Object> SCHEMA = object(ROOT_FIELDS, Map.of(
-            "frontendOrigin", Map.of("type", "string", "pattern", "^https?://[^/?#\\s]+/?$"),
-            "routes", array(object(ROUTE_FIELDS, Map.ofEntries(
-                    Map.entry("method", choice(METHODS)),
-                    Map.entry("route", Map.of("type", "string", "pattern", ROUTE.pattern())),
-                    Map.entry("authentication", choice(AUTH)), Map.entry("roles", STRING),
-                    Map.entry("authorization", STRING), Map.entry("requestFields", STRING),
-                    Map.entry("responseFields", STRING),
-                    Map.entry("operationId", Map.of("type", "string", "pattern", "^([A-Za-z_$][A-Za-z0-9_$]*)?$")),
-                    Map.entry("serviceMethod", IDENTIFIER),
-                    Map.entry("parameters", Map.of("type", "array", "items", object(PARAMETER_FIELDS, Map.of(
-                            "name", IDENTIFIER, "type", choice(SCALAR_TYPES), "location", choice(List.of("path", "query")))))),
-                    Map.entry("requestBodyType", choice(DATA_TYPES)), Map.entry("returnType", choice(DATA_TYPES))))),
-            "tables", array(object(TABLE_FIELDS, Map.of("table",
-                    Map.of("type", "string", "pattern", "^[A-Za-z_][A-Za-z0-9_]*$"), "columns", STRING)))));
-
-    static final String INSTRUCTION = """
-            Return one JSON object following the supplied schema. Give frontendOrigin as an HTTP(S) origin
-            without a path. The server copies the backend origin and API base path from the architecture.
-            Describe every backend endpoint once in routes. Use a supported HTTP method and a route relative
-            to the API base path, with named path parameters in braces. Select the actual HTTP authentication
-            transport. Give allowed roles and any ownership or other authorization rules explicitly. Use
-            requestFields and responseFields for JSON field names and types, or an empty string when absent.
-            Supply a Java serviceMethod identifier. Set operationId to a unique TypeScript identifier for
-            endpoints called by the frontend, or an empty string for backend-only endpoints. Describe path
-            and query parameters as objects with name, type, and location. Path parameters are derived from
-            braces and default to string, so list them only to customize their type. Give requestBodyType and
-            returnType using the schema vocabulary, with none for absent bodies or responses. Use requestFields
-            and responseFields for application-specific DTO fields. The server renders the method signatures.
-            Provide at least one frontend operation and declare PostgreSQL tables with columns and types.
-            Use single-line values without pipe characters. Cover all required functionality using the project
-            requirements and architecture. Preserve project-specific decisions and use Java package generated.app.
-            """;
-
     private ApplicationContractFormat() {}
 
     static String render(ObjectMapper mapper, String json, String basePath, String backendOrigin) {
@@ -118,6 +82,10 @@ final class ApplicationContractFormat {
                 errors.add(label + " collides with another endpoint after route normalization.");
             }
             if (!AUTH.contains(auth)) errors.add(label + " must explicitly select a supported authentication transport.");
+            String business = route.has("businessOperation")
+                    ? field(route, "businessOperation", label, true, errors) : "";
+            String references = route.has("requirementReferences")
+                    ? field(route, "requirementReferences", label, true, errors) : "";
             String roles = field(route, "roles", label, false, errors);
             String authorization = field(route, "authorization", label, false, errors);
             String request = field(route, "requestFields", label, false, errors);
@@ -132,8 +100,17 @@ final class ApplicationContractFormat {
             }
             Map<String, String> pathTypes = new LinkedHashMap<>();
             ContractDrivenApiClientGenerator.routeParameters(path).keySet().forEach(name -> pathTypes.put(name, "string"));
-            Map<String, String> queryTypes = new LinkedHashMap<>();
-            readParameters(route.path("parameters"), label, pathTypes, queryTypes, errors);
+            Map<String, String> queryTypes = new java.util.TreeMap<>();
+            String routeContext = label + " " + (METHODS.contains(method) ? method : "<invalid method>") + " "
+                    + diagnosticPath(path) + ":";
+            readParameterTypes(route.path("pathParameterTypes"), true, routeContext, pathTypes, queryTypes, errors);
+            readParameterTypes(route.path("queryParameters"), false, routeContext, pathTypes, queryTypes, errors);
+            for (String name : pathTypes.keySet()) {
+                if (!javaIdentifier(name) || (!operation.isBlank() && !ContractDrivenApiClientGenerator.validPathBinding(name))) {
+                    errors.add(routeContext + " path parameter " + diagnosticName(name)
+                            + " is incompatible with Java or TypeScript; use a non-reserved identifier.");
+                }
+            }
             var javaArguments = new ArrayList<String>();
             pathTypes.forEach((name, value) -> javaArguments.add(javaType(value) + " " + name));
             queryTypes.forEach((name, value) -> javaArguments.add(javaType(value) + " " + name));
@@ -149,18 +126,15 @@ final class ApplicationContractFormat {
             }
             String queryNames = parameterTypes(queryTypes);
             String pathMetadata = parameterTypes(pathTypes);
-            row(backendRows, method, path, auth, roles, authorization, pathMetadata, queryNames, body, request, returns, response);
+            row(backendRows, method, path, auth, roles, authorization, business, references, pathMetadata, queryNames, body, request, returns, response);
             backendSignatures.append(javaType(returns)).append(' ').append(service).append('(')
                     .append(String.join(", ", javaArguments)).append(");\n");
             if (!operation.isBlank()) {
                 if (!ContractDrivenApiClientGenerator.validOperationId(operation)) errors.add(label + " has an invalid operationId.");
                 if (!operations.add(operation)) errors.add(label + " duplicates an operationId.");
-                if (pathTypes.keySet().stream().anyMatch(name -> !ContractDrivenApiClientGenerator.validPathBinding(name))) {
-                    errors.add(label + " has a path parameter incompatible with the TypeScript client.");
-                }
-                row(frontendRows, method, path, operation, auth, roles, authorization, pathMetadata, queryNames, body, request, returns, response);
+                row(frontendRows, method, path, operation, auth, roles, authorization, business, references, pathMetadata, queryNames, body, request, returns, response);
                 frontendSignatures.append(operation).append('(')
-                        .append(String.join(", ", ContractDrivenApiClientGenerator.clientArguments(path, pathTypes, body, auth)))
+                        .append(String.join(", ", ContractDrivenApiClientGenerator.clientArguments(path, pathTypes, queryTypes, body, auth)))
                         .append("): ").append(promiseType(returns)).append('\n');
             }
         }
@@ -185,11 +159,11 @@ final class ApplicationContractFormat {
                 | Backend | %s |
                 ## %s
                 ### Backend
-                | HTTP Method | Route | Authentication | Roles | Authorization | Path Parameter Types | Query Parameters | Request Body Type | JSON Request Fields | Return Type | JSON Response Fields |
-                | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+                | HTTP Method | Route | Authentication | Roles | Authorization | Business Operation | Requirements | Path Parameter Types | Query Parameters | Request Body Type | JSON Request Fields | Return Type | JSON Response Fields |
+                | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
                 %s### Frontend
-                | HTTP Method | Route | Operation ID | Authentication | Roles | Authorization | Path Parameter Types | Query Parameters | Request Body Type | JSON Request Fields | Return Type | JSON Response Fields |
-                | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+                | HTTP Method | Route | Operation ID | Authentication | Roles | Authorization | Business Operation | Requirements | Path Parameter Types | Query Parameters | Request Body Type | JSON Request Fields | Return Type | JSON Response Fields |
+                | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
                 %s## %s
                 | Table | Columns |
                 | --- | --- |
@@ -210,6 +184,13 @@ final class ApplicationContractFormat {
         return SCALAR_TYPES.contains(type);
     }
 
+    static String normalizeEndpoint(String route, String basePath, String label) {
+        var errors = new Problems();
+        String normalized = normalizeRoute(route, basePath, label, errors);
+        if (!errors.isEmpty()) throw new IllegalArgumentException(errors.message());
+        return normalized;
+    }
+
     private static String normalizeRoute(String route, String basePath, String label, Problems errors) {
         if (!ContractDrivenApiClientGenerator.validRoute(route)) {
             errors.add(label + " must use an absolute-path route without dot segments, a query, or fragment.");
@@ -224,29 +205,51 @@ final class ApplicationContractFormat {
         return route;
     }
 
-    private static void readParameters(JsonNode parameters, String label, Map<String, String> path,
-            Map<String, String> query, Problems errors) {
-        if (!parameters.isArray()) errors.add(label + " parameters must be an array.");
-        var names = new HashSet<String>();
-        for (JsonNode parameter : parameters) {
-            checkObject(parameter, PARAMETER_FIELDS, label + " parameter", errors);
-            String name = field(parameter, "name", label + " parameter", true, errors);
-            String type = field(parameter, "type", label + " parameter", true, errors);
-            String location = field(parameter, "location", label + " parameter", true, errors);
-            if (!javaIdentifier(name) || !names.add(name) || !SCALAR_TYPES.contains(type)) {
-                errors.add(label + " parameters must have unique Java identifiers and supported scalar types.");
-                continue;
-            }
-            if (location.equals("path") && path.containsKey(name)) path.put(name, type);
-            else if (location.equals("query") && !path.containsKey(name)) query.put(name, type);
-            else errors.add(label + " parameter location must match a path placeholder or declare a distinct query name.");
+    private static void readParameterTypes(JsonNode declarations, boolean pathMetadata, String context,
+            Map<String, String> path, Map<String, String> query, Problems errors) {
+        String field = pathMetadata ? "pathParameterTypes" : "queryParameters";
+        if (!declarations.isArray()) {
+            errors.add(context + " " + field + " must be an array; use [] if empty.");
+            return;
         }
-        if (path.keySet().stream().anyMatch(name -> !javaIdentifier(name))) {
-            errors.add(label + " path placeholders must be valid Java parameter names.");
+        var names = new HashSet<String>();
+        String expected = path.isEmpty() ? "none" : path.keySet().stream().limit(6)
+                .map(ApplicationContractFormat::diagnosticName).collect(Collectors.joining(", "));
+        for (JsonNode parameter : declarations) {
+            checkObject(parameter, PARAMETER_FIELDS, context + " " + field + " entry", errors);
+            String name = field(parameter, "name", context + " " + field + " entry", true, errors);
+            String type = field(parameter, "type", context + " " + field + " entry", true, errors);
+            String label = context + " " + field + " parameter " + diagnosticName(name) + " (path placeholders: " + expected + ")";
+            if (!javaIdentifier(name)) {
+                errors.add(label + " must use a valid Java identifier.");
+            } else if (!names.add(name)) {
+                errors.add(label + " is duplicated; declare it once.");
+            } else if (!SCALAR_TYPES.contains(type)) {
+                errors.add(label + " must use string, integer, number, boolean, or uuid.");
+            } else if (pathMetadata && !path.containsKey(name)) {
+                errors.add(label + " does not match a placeholder; remove it or use the exact name.");
+            } else if (!pathMetadata && path.containsKey(name)) {
+                errors.add(label + " conflicts with a path placeholder; remove the query declaration or use a distinct query name.");
+            } else if (pathMetadata) {
+                path.put(name, type);
+            } else {
+                query.put(name, type);
+            }
         }
     }
 
-    private static boolean javaIdentifier(String value) {
+    private static String diagnosticName(String name) {
+        return OPERATION_ID.matcher(name).matches() && name.length() <= 40 ? name : "<invalid name>";
+    }
+
+    static String diagnosticPath(String path) {
+        if (path.isEmpty()) return "<invalid route>";
+        return java.util.Arrays.stream(path.split("/", -1)).limit(8)
+                .map(segment -> segment.length() > 32 ? "[redacted]" : segment)
+                .collect(Collectors.joining("/"));
+    }
+
+    static boolean javaIdentifier(String value) {
         return OPERATION_ID.matcher(value).matches() && SourceVersion.isName(value)
                 && !Set.of("var", "yield", "record", "sealed", "permits").contains(value);
     }
@@ -358,15 +361,4 @@ final class ApplicationContractFormat {
         out.append("| ").append(String.join(" | ", cells)).append(" |\n");
     }
 
-    private static Map<String, Object> object(List<String> fields, Map<String, ?> properties) {
-        return Map.of("type", "object", "required", fields, "additionalProperties", false, "properties", properties);
-    }
-
-    private static Map<String, Object> array(Map<String, Object> items) {
-        return Map.of("type", "array", "minItems", 1, "items", items);
-    }
-
-    private static Map<String, Object> choice(List<String> values) {
-        return Map.of("type", "string", "enum", values);
-    }
 }

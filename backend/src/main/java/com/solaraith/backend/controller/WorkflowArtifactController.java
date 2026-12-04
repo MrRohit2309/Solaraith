@@ -13,6 +13,9 @@ import com.solaraith.backend.security.UserPrincipal;
 import com.solaraith.backend.service.WorkflowArtifactService;
 import com.solaraith.backend.service.WorkflowArtifactService.Artifact;
 import com.solaraith.backend.service.WorkflowService;
+import com.solaraith.backend.service.WebsitePreview;
+import com.solaraith.backend.entity.WorkflowMode;
+import com.solaraith.backend.entity.WorkflowStatus;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -40,6 +43,22 @@ public class WorkflowArtifactController {
     ) {
         workflows.getWorkflowById(projectId, workflowId, user);
         return artifacts.list(workflowId);
+    }
+
+    @GetMapping(value = "/website-preview", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<WebsitePreview> preview(
+            @PathVariable UUID projectId, @PathVariable UUID workflowId,
+            @AuthenticationPrincipal UserPrincipal user
+    ) {
+        var workflow = workflows.getWorkflowById(projectId, workflowId, user);
+        if (workflow.getMode() != WorkflowMode.FRONTEND_FIRST || workflow.getStatus() != WorkflowStatus.COMPLETED) {
+            throw new ResourceNotFoundException("No completed website preview is available for this workflow");
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(artifacts.websitePreview(projectId, workflowId));
     }
 
     @GetMapping("/zip")

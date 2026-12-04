@@ -24,6 +24,10 @@ public class WorkflowRun {
     @Column(nullable = false, length = 30)
     private WorkflowStatus status = WorkflowStatus.PENDING;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30, updatable = false)
+    private WorkflowMode mode;
+
     @OneToMany(mappedBy = "workflowRun", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("createdAt ASC")
     private List<WorkflowTask> tasks = new ArrayList<>();
@@ -41,7 +45,12 @@ public class WorkflowRun {
     }
 
     public WorkflowRun(Project project) {
+        this(project, WorkflowMode.FULL_STACK);
+    }
+
+    public WorkflowRun(Project project, WorkflowMode mode) {
         this.project = project;
+        this.mode = java.util.Objects.requireNonNull(mode);
         this.status = WorkflowStatus.PENDING;
     }
 
@@ -60,6 +69,10 @@ public class WorkflowRun {
     }
 
     // Getters and Setters
+
+    public WorkflowMode getMode() {
+        return mode == null ? WorkflowMode.FULL_STACK : mode;
+    }
 
     public UUID getId() {
         return id;

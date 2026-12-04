@@ -87,7 +87,7 @@ public class TestingAgentService {
                     frontend,
                     backend,
                     database
-            ));
+            ), GenerationCapability.TESTING);
             if (output == null || output.isBlank()) {
                 throw new IllegalStateException(
                         "AI provider returned blank testing output"

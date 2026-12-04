@@ -67,7 +67,8 @@ final class ContractDrivenApiClientGenerator {
     }
 
     record Operation(String method, String route, String name, Authentication authentication,
-            String bodyType, String returnType, Map<String, String> pathTypes) {}
+            String bodyType, String returnType, Map<String, String> pathTypes,
+            Map<String, String> queryTypes, boolean declaresQueries) {}
 
     record Contract(String baseUrl, String basePath, List<Operation> operations) {}
 
@@ -150,14 +151,15 @@ final class ContractDrivenApiClientGenerator {
                 }
             }
             if (!route.bodyType().equals(backendRoute.bodyType()) || !route.returnType().equals(backendRoute.returnType())
-                    || !route.pathTypes().equals(backendRoute.pathTypes())) {
+                    || !route.pathTypes().equals(backendRoute.pathTypes())
+                    || !route.queryTypes().equals(backendRoute.queryTypes())) {
                 throw new IllegalArgumentException("Parameter, request body, or return type differs for " + route.method() + " " + route.route() + ".");
             }
             String body = route.bodyType().isBlank()
                     ? (Set.of("POST", "PUT", "PATCH").contains(route.method()) ? "unknown" : "none")
                     : route.bodyType();
             operations.add(new Operation(route.method(), route.route(), operationName, authentication,
-                    body, route.returnType(), route.pathTypes()));
+                    body, route.returnType(), route.pathTypes(), route.queryTypes(), route.declaresQueries()));
         }
         var duplicateNames = operations.stream().map(Operation::name).distinct().count() != operations.size();
         if (duplicateNames) {
@@ -214,6 +216,7 @@ final class ContractDrivenApiClientGenerator {
                 .append("  authentication: ContractAuthentication,\n")
                 .append("  body: unknown,\n")
                 .append("  options: ApiRequestOptions = {},\n")
+                .append("  queryNames?: readonly string[],\n")
                 .append("): Promise<T | undefined> {\n")
                 .append("  const headers = new Headers(options.headers);\n")
                 .append("  headers.set(\"Accept\", \"application/json\");\n")
@@ -237,7 +240,7 @@ final class ContractDrivenApiClientGenerator {
                 .append("  const credentials = authentication === \"cookie\" ? (options.credentials ?? \"include\") : options.credentials;\n")
                 .append("  const url = new URL(joinApiRoute(route));\n")
                 .append("  for (const [name, value] of Object.entries(options.query ?? {})) {\n")
-                .append("    if (value !== undefined) url.searchParams.set(name, String(value));\n")
+                .append("    if (value !== undefined && (!queryNames || queryNames.includes(name))) url.searchParams.set(name, String(value));\n")
                 .append("  }\n")
                 .append("  const response = await fetch(url, {\n")
                 .append("    method,\n")
@@ -343,7 +346,8 @@ final class ContractDrivenApiClientGenerator {
 
     private record RouteRow(String method, String route, String operationName,
             Authentication authentication, boolean authenticationSpecified, String roles,
-            String bodyType, String returnType, Map<String, String> pathTypes) {}
+            String bodyType, String returnType, Map<String, String> pathTypes,
+            Map<String, String> queryTypes, boolean declaresQueries) {}
 
     private List<RouteRow> parseRoutes(String table, boolean backend) {
         if (table.isBlank()) {
@@ -392,8 +396,10 @@ final class ContractDrivenApiClientGenerator {
                     || (!body.isBlank() && !body.equals("none") && Set.of("GET", "HEAD").contains(method))) {
                 throw new IllegalArgumentException("Invalid request body or return type for " + method + " " + route + ".");
             }
-            Map<String, String> pathTypes = parsePathTypes(route, value(cells, headers, "path parameter types"));
-            routes.add(new RouteRow(method, route, operationName, authentication, authSpecified, roles, body, returns, pathTypes));
+            Map<String, String> pathTypes = parseParameterTypes(route, value(cells, headers, "path parameter types"), true);
+            Map<String, String> queryTypes = parseParameterTypes(route, value(cells, headers, "query parameters"), false);
+            routes.add(new RouteRow(method, route, operationName, authentication, authSpecified, roles, body, returns,
+                    pathTypes, queryTypes, column(headers, "query parameters") >= 0));
         }
         var distinctRoutes = routes.stream()
                 .map(route -> route.method() + " " + route.route()).distinct().count();
@@ -546,7 +552,7 @@ final class ContractDrivenApiClientGenerator {
         out.append("/** Calls the contract's ").append(operation.method()).append(" ")
                 .append(operation.route()).append(" operation. */\n")
                 .append("export async function ").append(operation.name()).append("(")
-                .append(String.join(", ", clientArguments(operation.route(), operation.pathTypes(), operation.bodyType(),
+                .append(String.join(", ", clientArguments(operation.route(), operation.pathTypes(), operation.queryTypes(), operation.bodyType(),
                         operation.authentication().name()))).append(") {\n");
         String routeExpression = operation.route();
         for (String parameter : parameters.keySet()) {
@@ -560,34 +566,47 @@ final class ContractDrivenApiClientGenerator {
         out.append("(`").append(routeExpression).append("`, ")
                 .append(quote(operation.method())).append(", ")
                 .append(quote(operation.authentication().name().toLowerCase(Locale.ROOT))).append(", ")
-                .append(hasBody ? "body" : "undefined").append(", options);\n")
-                .append("}\n\n");
+                .append(hasBody ? "body" : "undefined").append(", options");
+        if (operation.declaresQueries()) {
+            out.append(", [").append(operation.queryTypes().keySet().stream().sorted().map(this::quote)
+                    .collect(java.util.stream.Collectors.joining(", "))).append(']');
+        }
+        out.append(");\n}\n\n");
     }
 
-    static List<String> clientArguments(String route, Map<String, String> pathTypes, String bodyType, String authentication) {
+    static List<String> clientArguments(String route, Map<String, String> pathTypes, Map<String, String> queryTypes,
+            String bodyType, String authentication) {
         var arguments = new ArrayList<String>();
         routeParameters(route).keySet().forEach(name -> arguments.add(name + ": "
                 + (pathTypes.containsKey(name) ? ApplicationContractFormat.typeScriptType(pathTypes.get(name)) : "string | number")));
         if (!bodyType.equals("none")) arguments.add("body: " + ApplicationContractFormat.typeScriptType(bodyType));
         boolean authRequired = Set.of("bearer", "basic", "custom", "caller-managed custom")
                 .contains(authentication.toLowerCase(Locale.ROOT));
-        arguments.add(authRequired ? "options: ApiRequestOptions" : "options: ApiRequestOptions = {}");
+        String options = "ApiRequestOptions";
+        if (!queryTypes.isEmpty()) {
+            String properties = queryTypes.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                    .map(entry -> entry.getKey() + "?: " + ApplicationContractFormat.typeScriptType(entry.getValue()))
+                    .collect(java.util.stream.Collectors.joining("; "));
+            options = "Omit<ApiRequestOptions, \"query\"> & { query?: { " + properties + " } }";
+        }
+        arguments.add("options: " + options + (authRequired ? "" : " = {}"));
         return arguments;
     }
 
-    private Map<String, String> parsePathTypes(String route, String metadata) {
+    private Map<String, String> parseParameterTypes(String route, String metadata, boolean path) {
         if (metadata.isBlank()) return Map.of();
         var types = new LinkedHashMap<String, String>();
         Map<String, String> parameters = routeParameters(route);
         for (String entry : metadata.split(",", -1)) {
             String[] pair = entry.strip().split(":", -1);
-            if (pair.length != 2 || !parameters.containsKey(pair[0].strip())
+            if (pair.length != 2 || (!pair[0].strip().matches("[A-Za-z_$][A-Za-z0-9_$]*")
+                    || parameters.containsKey(pair[0].strip()) != path)
                     || !ApplicationContractFormat.validScalarType(pair[1].strip())
                     || types.putIfAbsent(pair[0].strip(), pair[1].strip()) != null) {
-                throw new IllegalArgumentException("Path parameter types must match route " + route + ".");
+                throw new IllegalArgumentException((path ? "Path" : "Query") + " parameter types are invalid for route " + route + ".");
             }
         }
-        if (!types.keySet().equals(parameters.keySet())) {
+        if (path && !types.keySet().equals(parameters.keySet())) {
             throw new IllegalArgumentException("Path parameter types must cover every parameter in " + route + ".");
         }
         return Map.copyOf(types);

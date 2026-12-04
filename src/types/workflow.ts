@@ -21,7 +21,10 @@ export type TaskStatus =
   | "COMPLETED"
   | "FAILED";
 
+export type WorkflowMode = "FULL_STACK" | "FRONTEND_FIRST";
+
 export interface WorkflowRun {
+  mode?: WorkflowMode;
   id: string;
   projectId: string;
   status: WorkflowStatus;

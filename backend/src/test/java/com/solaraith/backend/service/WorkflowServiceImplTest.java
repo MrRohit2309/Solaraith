@@ -3,6 +3,7 @@ package com.solaraith.backend.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 import java.util.Collections;
@@ -262,6 +263,41 @@ class WorkflowServiceImplTest {
         when(workflowRunRepository.findByIdForUpdate(workflowId)).thenReturn(Optional.of(workflowRun));
         assertThrows(ResourceNotFoundException.class,
                 () -> service().retryWorkflow(projectId, workflowId, userPrincipal));
+    }
+
+    @Test
+    void retryQueuesFailedFrontendWithoutReopeningValidWebsiteCheckpoints() {
+        stubOwnedProject();
+        var website = new WorkflowRun(project, com.solaraith.backend.entity.WorkflowMode.FRONTEND_FIRST);
+        website.setId(workflowId);
+        website.setStatus(WorkflowStatus.FAILED);
+        var requirements = new WorkflowTask(website, TaskStage.REQUIREMENT);
+        requirements.setStatus(TaskStatus.COMPLETED);
+        var architecture = new WorkflowTask(website, TaskStage.ARCHITECTURE);
+        architecture.setStatus(TaskStatus.COMPLETED);
+        var frontend = new WorkflowTask(website, TaskStage.FRONTEND);
+        frontend.setId(UUID.randomUUID());
+        frontend.setStatus(TaskStatus.FAILED);
+        website.getTasks().addAll(java.util.List.of(requirements, architecture, frontend));
+        when(workflowRunRepository.findByIdForUpdate(workflowId)).thenReturn(Optional.of(website));
+        when(workflowTaskRepository.findByWorkflowRunIdAndStatus(workflowId, TaskStatus.FAILED))
+                .thenReturn(java.util.List.of(frontend));
+        when(artifacts.invalidCompletedStage(workflowId, website.getTasks())).thenReturn(Optional.empty());
+        when(workflowRunRepository.save(website)).thenReturn(website);
+        when(workflowTaskRepository.save(frontend)).thenReturn(frontend);
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            var response = service().retryWorkflow(projectId, workflowId, userPrincipal);
+            assertEquals(frontend.getId(), response.getFirstTask().getId());
+            assertEquals(TaskStatus.RUNNING, frontend.getStatus());
+            assertEquals(TaskStatus.COMPLETED, requirements.getStatus());
+            assertEquals(TaskStatus.COMPLETED, architecture.getStatus());
+            verify(workflowTaskRepository, never()).save(requirements);
+            verify(workflowTaskRepository, never()).save(architecture);
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test

@@ -43,7 +43,7 @@ public class RequirementAgentService {
         }
 
         try {
-            String output = aiService.generate(buildPrompt(description));
+            String output = aiService.generate(buildPrompt(description), GenerationCapability.REQUIREMENTS);
             if (output.isBlank()) {
                 throw new IllegalStateException(
                         "AI provider returned blank requirement output"

@@ -34,12 +34,12 @@ public class WorkflowController {
     @PostMapping
     public ResponseEntity<WorkflowResponse> createWorkflow(
             @PathVariable UUID projectId,
-            @AuthenticationPrincipal UserPrincipal userPrincipal
+            @AuthenticationPrincipal UserPrincipal userPrincipal,
+            @RequestParam(defaultValue = "FULL_STACK") com.solaraith.backend.entity.WorkflowMode mode
     ) {
-        WorkflowResponse response = workflowService.createWorkflow(
-                projectId,
-                userPrincipal
-        );
+        WorkflowResponse response = mode == com.solaraith.backend.entity.WorkflowMode.FULL_STACK
+                ? workflowService.createWorkflow(projectId, userPrincipal)
+                : workflowService.createWorkflow(projectId, userPrincipal, mode);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)

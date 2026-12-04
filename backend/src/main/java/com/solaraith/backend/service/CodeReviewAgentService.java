@@ -89,7 +89,7 @@ public class CodeReviewAgentService {
             String output = aiService.generate(buildPrompt(
                     description, requirements, architecture, frontend,
                     backend, database, testing
-            ));
+            ), GenerationCapability.CODE_REVIEW);
             if (output == null || output.isBlank()) {
                 throw new IllegalStateException(
                         "AI provider returned blank code review output"

@@ -113,21 +113,39 @@ public class WorkflowArtifactService {
     private final ObjectMapper mapper;
     private final WorkflowArtifactCheckpoint checkpoints;
     private final ContractDrivenApiClientGenerator apiClientGenerator;
+    private final boolean deterministicScaffolds;
 
-    public WorkflowArtifactService(AiService aiService, GeneratedFileRepository repository,
+    @org.springframework.beans.factory.annotation.Value("${app.generation.website.tooling-root:}")
+    private String websiteToolingRoot = "";
+
+    @org.springframework.beans.factory.annotation.Value("${app.generation.website.deterministic-styling:false}")
+    private boolean deterministicWebsiteStyling;
+
+    WorkflowArtifactService(AiService aiService, GeneratedFileRepository repository,
             ObjectMapper mapper, WorkflowArtifactCheckpoint checkpoints,
             ContractDrivenApiClientGenerator apiClientGenerator) {
+        this(aiService, repository, mapper, checkpoints, apiClientGenerator, false);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public WorkflowArtifactService(AiService aiService, GeneratedFileRepository repository,
+            ObjectMapper mapper, WorkflowArtifactCheckpoint checkpoints,
+            ContractDrivenApiClientGenerator apiClientGenerator,
+            @org.springframework.beans.factory.annotation.Value("${app.generation.deterministic-scaffolds:false}")
+            boolean deterministicScaffolds) {
         this.aiService = aiService;
         this.repository = repository;
         this.mapper = mapper;
         this.checkpoints = checkpoints;
         this.apiClientGenerator = apiClientGenerator;
+        this.deterministicScaffolds = deterministicScaffolds;
     }
 
     public record Artifact(String path, String content, GeneratedFile.GenerationSource generationSource) {}
 
     public List<Artifact> list(UUID workflowId) {
         return repository.findByWorkflowRunId(workflowId).stream()
+                .filter(file -> !WebsitePreview.PATH.equals(file.getPath()))
                 .map(file -> new Artifact(file.getPath(), file.getContent(), file.getGenerationSource()))
                 .sorted(Comparator.comparing(Artifact::path))
                 .toList();
@@ -157,7 +175,10 @@ public class WorkflowArtifactService {
                 GeneratedFile::getPath, file -> file, (left, right) -> right, LinkedHashMap::new));
         for (TaskStage stage : tasks.stream().filter(task -> task.getStatus() == TaskStatus.COMPLETED)
                 .map(WorkflowTask::getStage).distinct().sorted().toList()) {
-            CheckpointFailure failure = stageCheckpointFailure(stage, saved, stored);
+            boolean website = tasks.stream().anyMatch(task -> task.getWorkflowRun() != null
+                    && task.getWorkflowRun().getMode() == com.solaraith.backend.entity.WorkflowMode.FRONTEND_FIRST);
+            CheckpointFailure failure = website ? websiteCheckpointFailure(stage, saved, stored)
+                    : stageCheckpointFailure(stage, saved, stored);
             if (failure != null) {
                 GeneratedFile checkpoint = stored.get(failure.path());
                 checkpoints.recordFailure(workflowId, stage,
@@ -170,6 +191,191 @@ public class WorkflowArtifactService {
             }
         }
         return Optional.empty();
+    }
+
+    private CheckpointFailure websiteCheckpointFailure(TaskStage stage, Map<String, String> saved,
+            Map<String, GeneratedFile> stored) {
+        for (String path : FrontendWebsite.paths(stage)) {
+            String reason = validationFailure(path, saved.get(path), null, null);
+            if (reason != null) return new CheckpointFailure(path, reason);
+            if (isStale(stored.get(path), saved, stored)) {
+                return new CheckpointFailure(path, "Website checkpoint dependencies changed.");
+            }
+        }
+        if (stage == TaskStage.TESTING) {
+            var preview = stored.get(WebsitePreview.PATH);
+            if (preview == null || isStale(preview, saved, stored)) {
+                return new CheckpointFailure(WebsitePreview.PATH, "The compiled website preview is missing or stale.");
+            }
+            try {
+                WebsitePreview.read(mapper, preview.getContent());
+            } catch (com.solaraith.backend.exception.ResourceNotFoundException invalid) {
+                return new CheckpointFailure(WebsitePreview.PATH, invalid.getMessage());
+            }
+        }
+        if (stage == TaskStage.FRONTEND) {
+            try {
+                validateWebsiteApp(saved.get(FrontendWebsite.APP));
+            } catch (IllegalArgumentException exception) {
+                return new CheckpointFailure(FrontendWebsite.APP, WorkflowArtifactCheckpoint.sanitizeReason(exception.getMessage()));
+            }
+            try {
+                FrontendWebsite.checkStyle(saved.get(FrontendWebsite.APP), saved.get(FrontendWebsite.STYLE));
+            } catch (IllegalArgumentException exception) {
+                return new CheckpointFailure(FrontendWebsite.STYLE, WorkflowArtifactCheckpoint.sanitizeReason(exception.getMessage()));
+            }
+        }
+        return null;
+    }
+
+    public WebsitePreview websitePreview(UUID projectId, UUID workflowId) {
+        var files = repository.findByProjectIdAndWorkflowRunId(projectId, workflowId);
+        var contents = contentMap(files);
+        var stored = files.stream().collect(java.util.stream.Collectors.toMap(
+                GeneratedFile::getPath, file -> file, (first, second) -> second));
+        var checkpoint = stored.get(WebsitePreview.PATH);
+        if (checkpoint == null || !contents.keySet().containsAll(FrontendWebsite.paths(TaskStage.FRONTEND))
+                || isStale(checkpoint, contents, stored)) {
+            throw new com.solaraith.backend.exception.ResourceNotFoundException("This workflow has no current website preview");
+        }
+        return WebsitePreview.read(mapper, checkpoint.getContent());
+    }
+
+    public void generateWebsite(WorkflowTask task) {
+        var run = task.getWorkflowRun();
+        var storedFiles = repository.findByWorkflowRunId(run.getId());
+        Map<String, String> saved = contentMap(storedFiles);
+        Map<String, GeneratedFile> stored = storedFiles.stream().collect(java.util.stream.Collectors.toMap(
+                GeneratedFile::getPath, file -> file, (left, right) -> right));
+        TaskStage stage = task.getStage();
+        if (stage == TaskStage.FRONTEND) {
+            generateWebsiteSources(task, run.getProject().getDescription(), websiteTooling(), null, saved, stored,
+                    (path, artifact) -> persistGeneratedArtifact(run.getId(), stage, path, artifact, saved.get(path), saved));
+            return;
+        }
+        if (stage == TaskStage.TESTING || stage == TaskStage.CODE_REVIEW || stage == TaskStage.DEVOPS) validateWebsite(saved);
+        if (stage == TaskStage.TESTING) {
+            var preview = FrontendWebsite.buildIsolated(saved, websiteTooling(), null);
+            persistGeneratedArtifact(run.getId(), stage, WebsitePreview.PATH,
+                    new GeneratedArtifact(preview.serialize(mapper), null, GeneratedFile.GenerationSource.DETERMINISTIC),
+                    saved.get(WebsitePreview.PATH), saved);
+        }
+        if (stage == TaskStage.DEVOPS) {
+            websitePreview(run.getProject().getId(), run.getId());
+        }
+        String path = FrontendWebsite.paths(stage).getFirst();
+        String report = FrontendWebsite.report(stage, run.getProject().getDescription());
+        requireValidCandidate(path, report, null, null);
+        if (!report.equals(saved.get(path)) || isStale(stored.get(path), saved, stored)) {
+            persistGeneratedArtifact(run.getId(), stage, path,
+                    new GeneratedArtifact(report, null, GeneratedFile.GenerationSource.DETERMINISTIC), saved.get(path), saved);
+        }
+    }
+
+    private java.nio.file.Path websiteTooling() {
+        return websiteToolingRoot.isBlank() ? null : java.nio.file.Path.of(websiteToolingRoot);
+    }
+
+    Map<String, String> generateWebsiteBundle(WorkflowTask task, String requirements, java.nio.file.Path tooling,
+            java.nio.file.Path preview) {
+        var files = new LinkedHashMap<String, String>();
+        generateWebsiteSources(task, requirements, tooling, preview, files, Map.of(), (path, artifact) -> {});
+        return Map.copyOf(files);
+    }
+
+    private void generateWebsiteSources(WorkflowTask task, String requirements, java.nio.file.Path tooling,
+            java.nio.file.Path preview, Map<String, String> saved, Map<String, GeneratedFile> stored,
+            java.util.function.BiConsumer<String, GeneratedArtifact> persist) {
+        if (tooling == null || !tooling.isAbsolute()
+                || !java.nio.file.Files.isRegularFile(tooling.resolve("node_modules/typescript/bin/tsc"))
+                || !java.nio.file.Files.isRegularFile(tooling.resolve("node_modules/vite/bin/vite.js"))) {
+            throw new IllegalStateException("Configure trusted website TypeScript/Vite tooling before generation.");
+        }
+        for (var scaffold : FrontendWebsite.scaffolds().entrySet()) {
+            String path = scaffold.getKey();
+            String content = scaffold.getValue();
+            requireValidCandidate(path, content, null, null);
+            if (!content.equals(saved.get(path)) || isStale(stored.get(path), saved, stored)) {
+                persist.accept(path, new GeneratedArtifact(content, null, GeneratedFile.GenerationSource.DETERMINISTIC));
+                saved.put(path, content);
+            }
+        }
+
+        if (!usableWebsiteSource(FrontendWebsite.APP, saved, stored, tooling, preview)) {
+            var app = generateWebsiteSource(task, FrontendWebsite.APP, FrontendWebsite.appPrompt(requirements),
+                    saved, tooling, preview);
+            persist.accept(FrontendWebsite.APP, app);
+            saved.put(FrontendWebsite.APP, app.content());
+        }
+        if (!usableWebsiteSource(FrontendWebsite.STYLE, saved, stored, tooling, preview)) {
+            var css = deterministicWebsiteStyling
+                    ? new GeneratedArtifact(buildLocalWebsite(saved, requirements, tooling, preview), null,
+                            GeneratedFile.GenerationSource.DETERMINISTIC)
+                    : generateWebsiteSource(task, FrontendWebsite.STYLE,
+                            FrontendWebsite.stylePrompt(requirements, saved.get(FrontendWebsite.APP)), saved, tooling, preview);
+            persist.accept(FrontendWebsite.STYLE, css);
+            saved.put(FrontendWebsite.STYLE, css.content());
+        }
+    }
+
+    String buildLocalWebsite(Map<String, String> saved, String requirements, java.nio.file.Path tooling,
+            java.nio.file.Path preview) {
+        var candidate = new LinkedHashMap<>(saved);
+        String css = LocalWebsiteStyles.render(saved.get(FrontendWebsite.APP), requirements);
+        candidate.put(FrontendWebsite.STYLE, css);
+        validateWebsiteSource(FrontendWebsite.STYLE, candidate, tooling, preview);
+        return css;
+    }
+
+    private boolean usableWebsiteSource(String path, Map<String, String> saved, Map<String, GeneratedFile> stored,
+            java.nio.file.Path tooling, java.nio.file.Path preview) {
+        var checkpoint = stored.get(path);
+        if (checkpoint == null || isStale(checkpoint, saved, stored)) return false;
+        try {
+            validateWebsiteSource(path, saved, tooling, preview);
+            return true;
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+    }
+
+    private GeneratedArtifact generateWebsiteSource(WorkflowTask task, String path, String prompt,
+            Map<String, String> saved, java.nio.file.Path tooling, java.nio.file.Path preview) {
+        return generateWithRetries(task, path, "website", prompt, FrontendWebsite.SCHEMA, "", result -> {
+            String content = FrontendWebsite.readSource(mapper, result.content());
+            var candidate = new LinkedHashMap<>(saved);
+            candidate.put(path, content);
+            validateWebsiteSource(path, candidate, tooling, preview);
+            return new GeneratedArtifact(content, result, GeneratedFile.GenerationSource.AI);
+        });
+    }
+
+    private void validateWebsiteSource(String path, Map<String, String> files, java.nio.file.Path tooling,
+            java.nio.file.Path preview) {
+        if (path.equals(FrontendWebsite.APP)) {
+            validateWebsiteApp(files.get(path));
+            FrontendWebsite.typeCheckApp(files, tooling);
+        } else {
+            validateWebsite(files);
+            FrontendWebsite.buildIsolated(files, tooling, preview);
+        }
+    }
+
+    private void validateWebsiteApp(String app) {
+        requireValidCandidate(FrontendWebsite.APP, app, null, null);
+        if (SOURCE_IMPORT.matcher(app).results().anyMatch(matcher -> !matcher.group(1).equals("react"))) {
+            throw new IllegalArgumentException("Frontend-first App.tsx may import only React.");
+        }
+        FrontendWebsite.checkApp(app);
+    }
+
+    private void validateWebsite(Map<String, String> files) {
+        for (String path : FrontendWebsite.SCAFFOLDS) {
+            requireValidCandidate(path, files.get(path), null, null);
+        }
+        validateWebsiteApp(files.get(FrontendWebsite.APP));
+        requireValidCandidate(FrontendWebsite.STYLE, files.get(FrontendWebsite.STYLE), null, null);
+        FrontendWebsite.checkStyle(files.get(FrontendWebsite.APP), files.get(FrontendWebsite.STYLE));
     }
 
     private Map<String, String> contentMap(List<GeneratedFile> files) {
@@ -185,7 +391,7 @@ public class WorkflowArtifactService {
     private CheckpointFailure stageCheckpointFailure(TaskStage stage, Map<String, String> saved,
             Map<String, GeneratedFile> stored) {
         String contract = saved.get("docs/application-contract.md");
-        for (PlannedFile file : WorkflowFilePlan.files(stage)) {
+        for (PlannedFile file : plannedFiles(stage)) {
             String validationFailure = validationFailure(file.path(), saved.get(file.path()), contract,
                     saved.get("docs/architecture.md"));
             if (validationFailure != null) {
@@ -209,7 +415,7 @@ public class WorkflowArtifactService {
 
     private boolean isStale(GeneratedFile checkpoint, Map<String, String> contents,
             Map<String, GeneratedFile> stored) {
-        List<String> dependencies = WorkflowFilePlan.dependencies(checkpoint.getPath());
+        List<String> dependencies = artifactDependencies(checkpoint.getPath(), contents);
         if (dependencies.isEmpty()) return false;
         String expected = dependencyFingerprint(checkpoint.getPath(), contents);
         if (checkpoint.getDependencyFingerprint() != null) {
@@ -222,7 +428,7 @@ public class WorkflowArtifactService {
     }
 
     private String dependencyFingerprint(String path, Map<String, String> artifacts) {
-        List<String> dependencies = WorkflowFilePlan.dependencies(path);
+        List<String> dependencies = artifactDependencies(path, artifacts);
         if (dependencies.isEmpty()) return null;
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -241,13 +447,13 @@ public class WorkflowArtifactService {
 
     private List<String> plannedPaths() {
         return java.util.Arrays.stream(TaskStage.values())
-                .flatMap(value -> WorkflowFilePlan.files(value).stream()).map(PlannedFile::path).toList();
+                .flatMap(value -> plannedFiles(value).stream()).map(PlannedFile::path).toList();
     }
 
     public void generate(WorkflowTask task, String report) {
         var stage = task.getStage();
         var run = task.getWorkflowRun();
-        var planned = WorkflowFilePlan.files(stage);
+        var planned = plannedFiles(stage);
         var knownPaths = plannedPaths();
         var existing = new LinkedHashMap<String, String>();
         var storedFiles = repository.findByWorkflowRunId(run.getId());
@@ -266,7 +472,7 @@ public class WorkflowArtifactService {
         if (stage == TaskStage.FRONTEND) {
             Set<String> frontendPaths = planned.stream().map(PlannedFile::path).collect(java.util.stream.Collectors.toSet());
             Optional<String> unexpected = existing.keySet().stream()
-                    .filter(path -> path.startsWith("frontend/") && !frontendPaths.contains(path))
+                    .filter(path -> path.startsWith("frontend/") && !frontendPaths.contains(path) && !path.equals("frontend/tsconfig.json"))
                     .findFirst();
             if (unexpected.isPresent()) {
                 String path = unexpected.get();
@@ -398,7 +604,7 @@ public class WorkflowArtifactService {
 
     private boolean isStale(String path, Map<String, String> fingerprints,
             Map<String, LocalDateTime> updatedAt, Map<String, String> contents) {
-        List<String> dependencies = WorkflowFilePlan.dependencies(path);
+        List<String> dependencies = artifactDependencies(path, contents);
         if (dependencies.isEmpty()) return false;
         String expected = dependencyFingerprint(path, contents);
         String actual = fingerprints.get(path);
@@ -411,6 +617,33 @@ public class WorkflowArtifactService {
         });
     }
 
+    private List<String> artifactDependencies(String path, Map<String, String> contents) {
+        if (path.equals(WebsitePreview.PATH)) return FrontendWebsite.paths(TaskStage.FRONTEND);
+        if (path.equals("docs/website-requirements.md")) return List.of();
+        if (contents.containsKey("docs/website-requirements.md")) {
+            if (path.equals("docs/website-architecture.md")) return List.of("docs/website-requirements.md");
+            if (path.equals(FrontendWebsite.APP)) {
+                return java.util.stream.Stream.concat(
+                        java.util.stream.Stream.of("docs/website-requirements.md", "docs/website-architecture.md"),
+                        FrontendWebsite.SCAFFOLDS.stream()).toList();
+            }
+            if (path.equals(FrontendWebsite.STYLE)) {
+                return List.of("docs/website-requirements.md", "docs/website-architecture.md", FrontendWebsite.APP);
+            }
+            if (path.startsWith("frontend/")) return List.of("docs/website-requirements.md", "docs/website-architecture.md");
+            return List.of("docs/website-requirements.md", "docs/website-architecture.md", FrontendWebsite.APP, FrontendWebsite.STYLE);
+        }
+        return WorkflowFilePlan.dependencies(path);
+    }
+
+    private List<PlannedFile> plannedFiles(TaskStage stage) {
+        var files = WorkflowFilePlan.files(stage);
+        if (stage != TaskStage.FRONTEND || !deterministicScaffolds) return files;
+        var result = new ArrayList<>(files);
+        result.add(new PlannedFile("frontend/tsconfig.json", "Strict TypeScript compiler configuration."));
+        return List.copyOf(result);
+    }
+
     private GeneratedArtifact generatePlannedFile(
             WorkflowTask task,
             PlannedFile file,
@@ -421,6 +654,17 @@ public class WorkflowArtifactService {
             String contract,
             String previousFailure
     ) {
+        if (deterministicScaffolds) {
+            var scaffold = DeterministicScaffolds.artifact(file.path());
+            if (scaffold.isPresent()) {
+                String content = scaffold.get();
+                requireValidCandidate(file.path(), content, contract, existing.get("docs/architecture.md"));
+                return new GeneratedArtifact(content, null, GeneratedFile.GenerationSource.DETERMINISTIC);
+            }
+        }
+        if (file.path().equals(ApplicationContractFormat.PATH)) {
+            return generateContract(task, requirements, report, existing);
+        }
         if (!file.path().equals("frontend/src/api.ts")) {
             return generateFile(task, file, requirements, report, existing, paths, contract, previousFailure);
         }
@@ -449,21 +693,15 @@ public class WorkflowArtifactService {
             String contract,
             String previousFailure
     ) {
-        TaskStage stage = task.getStage();
-        boolean contractFile = file.path().equals(ApplicationContractFormat.PATH);
-        String feedback = contractFile || previousFailure == null || previousFailure.isBlank()
+        String feedback = previousFailure == null || previousFailure.isBlank()
                 ? ""
                 : retryFeedback("CHECKPOINT", previousFailure);
         boolean markdown = file.path().endsWith(".md");
         boolean packageFile = file.path().equals("frontend/package.json");
         String format = packageFile ? "Return the complete package.json object itself without an outer wrapper."
-                : contractFile ? "Return contract data as JSON. The server renders the Markdown artifact."
                 : markdown ? "Return only concise Markdown. Limit the document to 450 words and 40 lines."
                 : "Return only raw source text for this one file. Do not repeat source from other paths.";
-        var schema = packageFile ? PACKAGE_SCHEMA : contractFile ? ApplicationContractFormat.SCHEMA : null;
-        String stageContext = contractFile
-                ? excerpt(existing.get("docs/requirements.md"), 6000) + "\n" + excerpt(report, 6000)
-                : excerpt(report, 1100);
+        var schema = packageFile ? PACKAGE_SCHEMA : null;
         String prompt = """
                 Implement exactly the file %s for the project below. The server assigns its path.
                 %s
@@ -477,38 +715,189 @@ public class WorkflowArtifactService {
                 %s
                 Now emit only the complete contents of %s. %s
                 """.formatted(file.path(), file.instruction(), format, excerpt(requirements, 2000),
-                        stageContext, paths, contractFile ? "" : context(file.path(), stage, existing, contract),
-                        file.path(), contractFile ? "Use the supplied JSON schema." : file.instruction());
+                        excerpt(report, 1100), paths, context(file.path(), task.getStage(), existing, contract),
+                        file.path(), file.instruction());
+        return generateWithRetries(task, file.path(), "artifact", prompt, schema, feedback, generation -> {
+            String content = markdown || packageFile ? generation.content() : unwrapCode(generation.content());
+            requireValidCandidate(file.path(), content, contract, existing.get("docs/architecture.md"));
+            return new GeneratedArtifact(content, generation, GeneratedFile.GenerationSource.AI);
+        });
+    }
+
+    private GeneratedArtifact generateContract(WorkflowTask task, String requirements, String report,
+            Map<String, String> existing) {
+        String path = ApplicationContractFormat.PATH;
+        var budget = new ContractGenerationBudget();
+        String architecture = existing.get("docs/architecture.md");
+        String basePath = apiClientGenerator.apiBasePath(architecture);
+        String backendOrigin = apiClientGenerator.architectureBackendOrigin(architecture);
+        String context = """
+                Project: %s
+                Saved requirements: %s
+                Architecture: %s
+                """.formatted(excerpt(requirements, 2000), excerpt(existing.get("docs/requirements.md"), 6000),
+                        excerpt(report, 6000));
+        String inventoryPrompt = """
+                Produce only the JSON route inventory using the supplied schema.
+                List every required endpoint exactly once with HTTP method, route relative to the API base path,
+                a businessOperation description, actual authentication transport, roles and authorization rules
+                including ownership. Use an operationId for frontend-callable endpoints, or an empty string for
+                backend-only endpoints. Give the frontend HTTP(S) origin without a path. Keep project-specific
+                behavior and route parameters from the requirements. Never include secrets.
+                %s
+                """.formatted(context);
+        RequirementsCoverage explicit = RequirementsCoverage.explicit(requirements, basePath);
+        RequirementsCoverage coverage = explicit.isEmpty()
+                ? generateContractUnit(task, path, budget, "requirements extraction", """
+                        Extract mandatory user-facing business operations from the original user description.
+                        Return an operations array of exact quotations, one operation per entry when possible.
+                        Preserve actors, roles, authentication, ownership and constraints in the quoted text.
+                        Do not invent an endpoint or treat an architecture suggestion as a user requirement.
+                        User description:
+                        %s
+                        """.formatted(excerpt(requirements, 6000)), RequirementsCoverage.EXTRACTION_SCHEMA, "",
+                        result -> RequirementsCoverage.extracted(mapper, requirements, result.content()))
+                : explicit;
+        var recovery = new RouteCoverageRecovery(coverage);
+        var inventory = generateWithRetries(task, path, "inventory", () -> inventoryPrompt + """
+                Every route must reference its applicable requirementIds. Preserve explicit methods and paths exactly.
+                Solaraith derives source operation IDs when the schema omits operationId. Keep the distinction
+                between a path placeholder and a query.
+                User-backed requirements:
+                %s
+                Mandatory requirement IDs still needing an endpoint: %s
+                %s
+                """.formatted(coverage.prompt(), recovery.pending(), recovery.retryContext()),
+                () -> ContractGenerationPlan.coverageSchema(coverage,
+                        recovery.pending().isEmpty() ? coverage.ids() : recovery.pending()), "", budget,
+                result -> recovery.accept(ContractGenerationPlan.readInventory(mapper, result.content(), basePath, true, coverage)));
+
+        if (inventory.endpoints().size() > ContractGenerationBudget.MAX_ENDPOINTS) {
+            throw new IllegalStateException("Contract generation supports at most "
+                    + ContractGenerationBudget.MAX_ENDPOINTS + " endpoints per run.");
+        }
+        var units = inventory.endpoints().stream()
+                .map(endpoint -> new ContractGenerationPlan.EndpointUnit(endpoint, coverage)).toList();
+        var merged = mapper.createObjectNode();
+        var endpoints = merged.putObject("endpoints");
+        for (int index = 0; index < units.size(); index++) {
+            var unit = units.get(index);
+            String key = inventory.endpoints().get(index).key();
+            var metadata = generateContractUnit(task, path, budget, "metadata " + key, unit.prompt(),
+                    unit.schema(), "", result -> unit.read(mapper, result.content()));
+            endpoints.set(key, metadata);
+        }
+        String tablePrompt = """
+                Generate only the JSON PostgreSQL tables definition for this application.
+                Preserve required entities, keys, foreign keys, uniqueness and other constraints.
+                Give each table its name and one concise single-line columns and constraints declaration.
+                Never include credentials, secrets, or pipe characters.
+                User project requirements:
+                %s
+                Architecture data guidance:
+                %s
+                """.formatted(excerpt(requirements, 4000), excerpt(architecture, 2000));
+        var data = generateContractUnit(task, path, budget, "database metadata", tablePrompt,
+                ContractGenerationPlan.TABLE_SCHEMA, "", result -> {
+                    var tables = ContractGenerationPlan.readTables(mapper, result.content());
+                    return new DatabaseMetadata(tables, result);
+                });
+        merged.set("tables", data.tables().path("tables"));
+        String content = ContractGenerationPlan.assemble(mapper, inventory, merged.toString(), basePath, backendOrigin);
+        coverage.validateMetadata(inventory, merged);
+        requireValidCandidate(path, content, null, architecture);
+        return new GeneratedArtifact(content, data.generation(), GeneratedFile.GenerationSource.AI);
+    }
+
+    private record DatabaseMetadata(com.fasterxml.jackson.databind.JsonNode tables, AiService.ArtifactResult generation) {}
+
+    private <T> T generateContractUnit(WorkflowTask task, String path, ContractGenerationBudget budget,
+            String unit, String prompt, Map<String, Object> schema, String feedback,
+            java.util.function.Function<AiService.ArtifactResult, T> validate) {
+        return generateWithRetries(task, path, unit, () -> prompt, () -> schema, feedback, budget, validate);
+    }
+
+    private void requireValidCandidate(String path, String content, String contract, String architecture) {
+        String reason = validationFailure(path, content, contract, architecture);
+        if (reason != null) throw new IllegalArgumentException(reason);
+    }
+
+    private <T> T generateWithRetries(WorkflowTask task, String path, String unit, String prompt,
+            Map<String, Object> schema, String feedback, java.util.function.Function<AiService.ArtifactResult, T> validate) {
+        return generateWithRetries(task, path, unit, () -> prompt, () -> schema, feedback, null, validate);
+    }
+
+    private <T> T generateWithRetries(WorkflowTask task, String path, String unit,
+            java.util.function.Supplier<String> prompt, java.util.function.Supplier<Map<String, Object>> schema,
+            String feedback, ContractGenerationBudget budget,
+            java.util.function.Function<AiService.ArtifactResult, T> validate) {
         String lastCategory = "GENERATION";
         String lastReason = "No complete response was returned.";
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             long started = System.nanoTime();
             AiService.ArtifactResult generation;
             try {
-                generation = aiService.generateArtifact(prompt + feedback, schema, file.path());
+                String input = prompt.get() + feedback;
+                var outputSchema = schema.get();
+                if (budget != null) {
+                    generation = budget.call(() -> aiService.generateArtifact(input, outputSchema, path,
+                            generationCapability(unit, path)));
+                } else if (unit.equals("website")) {
+                    generation = aiService.generateArtifact(input, outputSchema, path, GenerationCapability.WEBSITE);
+                } else {
+                    generation = aiService.generateArtifact(input, outputSchema, path);
+                }
+            } catch (ContractGenerationBudget.Exhausted | AiService.GenerationTimeout exception) {
+                long elapsed = (System.nanoTime() - started) / 1_000_000;
+                var settings = aiService.artifactInference(generationCapability(unit, path), path);
+                var timedOut = settings == null ? null : new AiService.ArtifactResult(null, settings.model(),
+                        null, null, "deadline", elapsed, settings);
+                recordFailure(task, path, "GENERATION_BUDGET", unitReason(unit, exception.getMessage()), timedOut, elapsed);
+                throw exception;
+            } catch (AiService.GenerationFailure exception) {
+                long elapsed = (System.nanoTime() - started) / 1_000_000;
+                lastCategory = exception.category();
+                lastReason = exception.getMessage();
+                AiService.Inference settings = null;
+                if (!exception.category().equals("CONFIGURATION")) {
+                    settings = aiService.artifactInference(generationCapability(unit, path), path);
+                }
+                var diagnostic = settings == null ? null : new AiService.ArtifactResult(null, settings.model(),
+                        null, null, null, elapsed, settings);
+                recordFailure(task, path, lastCategory, unitReason(unit, lastReason), diagnostic, elapsed);
+                if (Set.of("DISABLED", "CONSENT_REQUIRED", "CREDENTIALS", "CONFIGURATION", "BUDGET", "CONTEXT",
+                        "HTTP_401", "HTTP_403", "HTTP_404", "HTTP_429", "QUOTA_OR_BILLING").contains(lastCategory)) throw exception;
+                if (!lastCategory.equals("TRANSIENT_HTTP_503")) {
+                    feedback = retryFeedback(lastCategory, lastReason);
+                }
+                logGeneration(task, path, unit, attempt, lastCategory, diagnostic);
+                continue;
             } catch (IllegalArgumentException exception) {
                 lastCategory = "GENERATION_INPUT";
                 lastReason = WorkflowArtifactCheckpoint.sanitizeReason(exception.getMessage());
-                recordFailure(task, file.path(), lastCategory, lastReason, null,
+                recordFailure(task, path, lastCategory, unitReason(unit, lastReason), null,
                         (System.nanoTime() - started) / 1_000_000);
                 feedback = retryFeedback(lastCategory, lastReason);
+                logGeneration(task, path, unit, attempt, lastCategory, null);
                 continue;
             } catch (IllegalStateException | TransientAiException | NonTransientAiException
                     | ResourceAccessException exception) {
                 lastCategory = "PROVIDER";
                 lastReason = WorkflowArtifactCheckpoint.sanitizeReason(exception.getMessage());
-                recordFailure(task, file.path(), lastCategory, lastReason, null,
+                recordFailure(task, path, lastCategory, unitReason(unit, lastReason), null,
                         (System.nanoTime() - started) / 1_000_000);
                 feedback = retryFeedback(lastCategory, lastReason);
+                logGeneration(task, path, unit, attempt, lastCategory, null);
                 continue;
             }
 
             if (generation == null) {
                 lastCategory = "MISSING_RESPONSE";
                 lastReason = "AI provider returned no generation metadata.";
-                recordFailure(task, file.path(), lastCategory, lastReason, null,
+                recordFailure(task, path, lastCategory, unitReason(unit, lastReason), null,
                         (System.nanoTime() - started) / 1_000_000);
                 feedback = retryFeedback(lastCategory, lastReason);
+                logGeneration(task, path, unit, attempt, lastCategory, null);
                 continue;
             }
 
@@ -516,35 +905,49 @@ public class WorkflowArtifactService {
                 lastCategory = "TRUNCATED";
                 lastReason = "Model output ended at the token limit before the artifact was complete.";
             } else {
-                String content = markdown || packageFile
-                        ? generation.content()
-                        : unwrapCode(generation.content());
-                String architecture = existing.get("docs/architecture.md");
                 try {
-                    if (contractFile) {
-                        content = ApplicationContractFormat.render(mapper, content,
-                                apiClientGenerator.apiBasePath(architecture),
-                                apiClientGenerator.architectureBackendOrigin(architecture));
-                    }
-                    lastReason = validationFailure(file.path(), content, contract, architecture);
+                    T accepted = validate.apply(generation);
+                    logGeneration(task, path, unit, attempt, "PASS", generation);
+                    return accepted;
                 } catch (IllegalArgumentException exception) {
+                    lastCategory = "VALIDATION";
                     lastReason = WorkflowArtifactCheckpoint.sanitizeReason(exception.getMessage());
                 }
-                if (lastReason == null) {
-                    LOG.info("Artifact validation passed workflow={} path={} attempt={}",
-                            task.getWorkflowRun().getId(), file.path(), attempt);
-                    return new GeneratedArtifact(content, generation, GeneratedFile.GenerationSource.AI);
-                }
-                lastCategory = "VALIDATION";
             }
 
-            recordFailure(task, file.path(), lastCategory, lastReason, generation, generation.durationMs());
-            feedback = retryFeedback(lastCategory, lastReason);
-            LOG.warn("Artifact generation rejected workflow={} stage={} path={} attempt={} category={}",
-                    task.getWorkflowRun().getId(), task.getStage(), file.path(), attempt, lastCategory);
+            recordFailure(task, path, lastCategory, unitReason(unit, lastReason), generation, generation.durationMs());
+            feedback = unit.equals("website") && lastCategory.equals("TRUNCATED")
+                    ? "\nThe previous response exceeded the token limit. Regenerate the requested file as one complete source string. Reduce "
+                        + "ornamental markup and repetition while retaining all required behavior or styling.\n"
+                    : retryFeedback(lastCategory, lastReason);
+            logGeneration(task, path, unit, attempt, lastCategory, generation);
         }
-        throw new IllegalStateException("Artifact " + file.path() + " failed after " + MAX_ATTEMPTS
+        throw new IllegalStateException("Artifact " + path + " (" + unit + ") failed after " + MAX_ATTEMPTS
                 + " generation attempts. Last failure [" + lastCategory + "]: " + lastReason);
+    }
+
+    private GenerationCapability generationCapability(String unit, String path) {
+        if (unit.equals("website")) return GenerationCapability.WEBSITE;
+        if (unit.startsWith("inventory")) return GenerationCapability.ROUTE_INVENTORY;
+        if (unit.startsWith("requirements")) return GenerationCapability.REQUIREMENTS;
+        if (unit.startsWith("database")) return GenerationCapability.DATABASE;
+        if (unit.startsWith("metadata")) return GenerationCapability.ENDPOINT_METADATA;
+        return GenerationCapability.forArtifact(path);
+    }
+
+    private String unitReason(String unit, String reason) {
+        return unit.equals("artifact") ? reason : unit + ": " + reason;
+    }
+
+    private void logGeneration(WorkflowTask task, String path, String unit, int attempt, String result,
+            AiService.ArtifactResult generation) {
+        LOG.info("Artifact generation workflow={} path={} unit={} attempt={} validation={} model={} "
+                        + "promptTokens={} completionTokens={} termination={} durationMs={} inference={}",
+                task.getWorkflowRun().getId(), path, unit, attempt, result,
+                generation == null ? aiService.getModelName() : generation.modelName(),
+                generation == null ? null : generation.promptTokens(), generation == null ? null : generation.completionTokens(),
+                generation == null ? null : generation.finishReason(), generation == null ? null : generation.durationMs(),
+                generation == null ? null : generation.inference());
     }
 
     private String retryFeedback(String category, String reason) {
@@ -585,7 +988,8 @@ public class WorkflowArtifactService {
                 new WorkflowArtifactCheckpoint.FailureDiagnostic(
                         path,
                         category,
-                        reason,
+                        generation == null || generation.inference() == null ? reason
+                                : reason + " [inference: " + generation.inference() + "]",
                         source == GeneratedFile.GenerationSource.DETERMINISTIC
                                 ? null : generation == null ? aiService.getModelName() : generation.modelName(),
                         generation == null ? null : generation.promptTokens(),
@@ -711,6 +1115,13 @@ public class WorkflowArtifactService {
             if (path.equals("frontend/package.json")) {
                 var json = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(content);
                 validateFrontendPackage(json);
+            } else if (path.equals("frontend/tsconfig.json")) {
+                var json = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(content);
+                var options = json.path("compilerOptions");
+                if (!options.path("strict").asBoolean() || !options.path("noEmit").asBoolean()
+                        || !options.path("jsx").asText().equals("react-jsx")) {
+                    throw new IllegalArgumentException("tsconfig.json must enable strict checking, noEmit and react-jsx.");
+                }
             } else if (path.endsWith(".json")) {
                 var json = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(content);
                 if (!json.isObject()) {
@@ -769,10 +1180,18 @@ public class WorkflowArtifactService {
         var dependencies = json.path("dependencies");
         var development = json.path("devDependencies");
         if (!dependencies.isObject() || !development.isObject()
-                || dependencies.size() != 2 || development.size() != 1
+                || dependencies.size() != 2
                 || !dependencies.has("react") || !dependencies.has("react-dom")
                 || !development.has("vite")) {
             throw new IllegalArgumentException("package.json contains undeclared or unsupported dependencies");
+        }
+        Set<String> allowedDevelopment = Set.of("vite", "typescript", "@types/react", "@types/react-dom");
+        for (var fields = development.fields(); fields.hasNext();) {
+            var dependency = fields.next();
+            if (!allowedDevelopment.contains(dependency.getKey()) || !dependency.getValue().isTextual()
+                    || dependency.getValue().asText().isBlank()) {
+                throw new IllegalArgumentException("package.json contains undeclared or unsupported dependencies");
+            }
         }
     }
 
@@ -957,10 +1376,10 @@ public class WorkflowArtifactService {
     }
 
     private void validateFrontendArtifacts(Map<String, String> artifacts, String contract) {
-        Set<String> planned = WorkflowFilePlan.files(TaskStage.FRONTEND).stream()
+        Set<String> planned = plannedFiles(TaskStage.FRONTEND).stream()
                 .map(PlannedFile::path).collect(java.util.stream.Collectors.toSet());
         for (String path : artifacts.keySet()) {
-            if (path.startsWith("frontend/") && !planned.contains(path)) {
+            if (path.startsWith("frontend/") && !planned.contains(path) && !path.equals("frontend/tsconfig.json")) {
                 throw new FrontendValidationException(path, "Unexpected frontend artifact path: " + path);
             }
         }

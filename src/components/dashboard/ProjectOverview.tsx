@@ -17,6 +17,7 @@ import {
 import type { Project as ApiProject } from "../../types/project";
 
 import type {
+  WorkflowMode,
   WorkflowRun,
   WorkflowTask,
   TaskStage,
@@ -446,13 +447,13 @@ export default function ProjectOverview() {
 
   const canCreateWorkflow = !workflow || workflow.status === "COMPLETED" || workflow.status === "FAILED";
 
-  const handleCreateWorkflow = async () => {
+  const handleCreateWorkflow = async (mode: WorkflowMode) => {
     if (!project || !canCreateWorkflow || isStartingWorkflow) return;
 
     setIsStartingWorkflow(true);
     setProjectError("");
     try {
-      await createWorkflow(project.id);
+      await createWorkflow(project.id, mode);
       await refreshWorkflowData(project.id);
     } catch (error) {
       setProjectError(getUserFacingError(error, "Failed to create workflow."));
@@ -907,11 +908,21 @@ let backendTasks: WorkflowTask[] = [];
             {canCreateWorkflow && (
               <button
                 type="button"
-                onClick={handleCreateWorkflow}
+                onClick={() => void handleCreateWorkflow("FULL_STACK")}
                 disabled={isStartingWorkflow}
                 className="rounded-xl border border-indigo-400/20 px-5 py-3 text-sm font-semibold text-indigo-500 disabled:opacity-50"
               >
                 {isStartingWorkflow ? "Creating…" : "Create Workflow"}
+              </button>
+            )}
+            {canCreateWorkflow && (
+              <button
+                type="button"
+                onClick={() => void handleCreateWorkflow("FRONTEND_FIRST")}
+                disabled={isStartingWorkflow}
+                className="rounded-xl border border-indigo-400/20 px-5 py-3 text-sm font-semibold text-indigo-500 disabled:opacity-50"
+              >
+                Create Website Workflow
               </button>
             )}
             {(workflow?.status === "PENDING" || workflow?.status === "FAILED") && (

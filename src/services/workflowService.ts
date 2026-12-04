@@ -2,6 +2,7 @@ import { getToken } from "./authService";
 
 import type {
   TaskStatus as WorkflowTaskStatus,
+  WorkflowMode,
   WorkflowRun,
   WorkflowStatus,
   WorkflowTask,
@@ -84,9 +85,10 @@ export async function startWorkflow(
  */
 export async function createWorkflow(
   projectId: string,
+  mode: WorkflowMode = "FULL_STACK",
 ): Promise<WorkflowRun> {
   const response = await fetch(
-    `${API_BASE_URL}/projects/${projectId}/workflows`,
+    `${API_BASE_URL}/projects/${projectId}/workflows?mode=${mode}`,
     {
       method: "POST",
       headers: getHeaders(),
@@ -238,4 +240,18 @@ export async function downloadWorkflowArtifacts(projectId: string, workflowId: s
   link.download = `solaraith-${workflowId}.zip`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export interface WebsitePreviewBundle {
+  script: string;
+  stylesheet: string;
+}
+
+export async function getWorkflowWebsitePreview(projectId: string, workflowId: string, signal: AbortSignal) {
+  const response = await fetch(
+    `${API_BASE_URL}/projects/${projectId}/workflows/${workflowId}/artifacts/website-preview`,
+    { headers: getHeaders(), signal, credentials: "omit", cache: "no-store" },
+  );
+
+  return handleResponse<WebsitePreviewBundle>(response);
 }
