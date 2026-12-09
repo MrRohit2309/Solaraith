@@ -117,7 +117,7 @@ const AGENT_CONFIG: Record<
   },
   DEVOPS: {
     name: "DevOps Agent",
-    description: "Deployment and infrastructure automation",
+    description: "Delivery preparation · Cloud deployment deferred",
   },
 };
 
@@ -163,6 +163,10 @@ function getAgentStatus(
     case "COMPLETED":
       return "Completed";
 
+    case "DEFERRED":
+      return "Deferred";
+    case "CANCELLED":
+      return "Cancelled";
     case "FAILED":
       return "Failed";
 
@@ -180,6 +184,8 @@ function getTaskDescription(
 
   const agentName = AGENT_CONFIG[task.stage]?.name || task.stage;
 
+  if (task.outcomeReason === "BROWSER_ONLY") return `${agentName} deferred for browser-only scope`;
+  if (task.stage === "DEVOPS") return `Delivery preparation ${task.status.toLowerCase()} · Cloud deployment deferred`;
   return `${agentName} ${task.status.toLowerCase()}`;
 }
 
@@ -227,6 +233,7 @@ function getRelativeTime(dateString: string): string {
 }
 
 function getProjectProgress(tasks: WorkflowTask[]): number {
+  tasks = tasks.filter(task => task.status !== "DEFERRED");
   if (tasks.length === 0) {
     return 0;
   }
@@ -309,7 +316,7 @@ export const useDashboardStore = create<DashboardState>(
 
     consoleLogs: [
       "Solaraith Core OS initialized.",
-      "Dashboard connected to backend.",
+      "Status console · read only",
       "Workspace ready.",
     ],
 
@@ -340,14 +347,14 @@ export const useDashboardStore = create<DashboardState>(
               workflows.length > 0
                 ? [...workflows].sort(
                     (a, b) =>
-                      new Date(b.updatedAt).getTime() -
-                      new Date(a.updatedAt).getTime(),
+                      new Date(b.createdAt).getTime() -
+                      new Date(a.createdAt).getTime(),
                   )[0]
                 : null;
 
             let tasks: WorkflowTask[] = [];
 
-            if (latestWorkflow) {
+            if (latestWorkflow && latestWorkflow.status!=="PENDING") {
               try {
                 tasks = await getWorkflowTasks(
                   project.id,
@@ -380,14 +387,14 @@ export const useDashboardStore = create<DashboardState>(
               )[0];
 
               const progress =
-                getProjectProgress(tasks);
+                project.studio && project.status==="COMPLETED" ? 100 : getProjectProgress(tasks);
 
               const currentAgent = runningTask
                 ? AGENT_CONFIG[runningTask.stage]?.name ||
                   runningTask.stage
                 : "None";
 
-              const lastActivity = latestTask
+              const lastActivity = project.studio ? "Versioned application · "+project.status.toLowerCase() : latestTask
                 ? getTaskDescription(latestTask)
                 : "No workflow activity yet";
 
@@ -429,13 +436,13 @@ export const useDashboardStore = create<DashboardState>(
             .flatMap(({ project, tasks }) =>
               tasks.length > 0
                 ? tasks.map((task) => ({
-                    text: getTaskDescription(task),
+                    text: project.name+" · "+getTaskDescription(task),
                     time: getRelativeTime(task.updatedAt),
                     agentId: task.stage.toLowerCase(),
                     timestamp: new Date(task.updatedAt),
                   }))
                 : [{
-                    text: "No workflow activity yet",
+                    text: project.name+" · "+project.status.toLowerCase(),
                     time: getRelativeTime(project.updatedAt),
                     timestamp: new Date(project.updatedAt),
                   }],
@@ -447,21 +454,24 @@ export const useDashboardStore = create<DashboardState>(
             )
             .slice(0, 20);
 
+        const selectedId=sessionStorage.getItem("solaraith_selected_project_id");
+        const current=projectData.find(item=>item.project.id===selectedId)??projectData[0];
+        const scopedTasks=current?.tasks??[];
         const agents: Agent[] = Object.entries(
           AGENT_CONFIG,
         ).map(([stage, config]) => {
-          const latestTask = getLatestTask(allTasks, stage);
+          const latestTask = getLatestTask(scopedTasks, stage);
 
           return {
             id: stage.toLowerCase(),
             name: config.name,
-            description: config.description,
+            description: current ? current.project.name+" · "+config.description : config.description,
             status: getAgentStatus(
-              allTasks,
+              scopedTasks,
               stage,
             ),
             progress: getAgentProgress(
-              allTasks,
+              scopedTasks,
               stage,
             ),
             currentTask: latestTask
@@ -578,52 +588,13 @@ export const useDashboardStore = create<DashboardState>(
         command,
       ];
 
-      const targetAgent =
-        targetAgentId
-          ? get().agents.find(
-              (agent) =>
-                agent.id === targetAgentId,
-            )
-          : null;
-
-      const targetName =
-        targetAgent?.name || "Core Coordinator";
-
+      const target=targetAgentId?get().agents.find(a=>a.id===targetAgentId):null;
       set({
-        isExecutingCommand: true,
-        commandProgress: 0,
-        consoleCommands: newCommands,
-        consoleLogs: [
-          ...consoleLogs,
-          `solaraith-workspace $ ${command}`,
-          `Command queued for ${targetName}.`,
-        ],
+        consoleCommands:newCommands,
+        consoleLogs:[...consoleLogs, "Workspace · "+command,
+          ...(target?[target.name+" · "+target.currentTask]:get().agents.map(a=>a.name+" · "+a.status)),
+          "Read-only status. Use the project workspace to submit changes."],
       });
-
-      let progress = 0;
-
-      const interval = setInterval(() => {
-        progress += 10;
-
-        if (progress >= 100) {
-          clearInterval(interval);
-
-          set({
-            isExecutingCommand: false,
-            commandProgress: 100,
-            consoleLogs: [
-              ...get().consoleLogs,
-              `Command completed: ${command}`,
-            ],
-          });
-
-          return;
-        }
-
-        set({
-          commandProgress: progress,
-        });
-      }, 300);
     },
 
     startSimulation: () => {

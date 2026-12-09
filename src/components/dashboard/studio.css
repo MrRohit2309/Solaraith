@@ -1,0 +1,29 @@
+.studio { max-width:1420px; margin:auto; padding:clamp(16px,3vw,44px); color:var(--foreground); overflow-wrap:anywhere }
+.studio h1 { font-size:clamp(24px,4vw,38px); line-height:1.2; letter-spacing:-.04em; font-weight:700 }
+.studio h2 { font-size:19px; font-weight:650; margin-right:auto }
+.studio p,.studio details,.studio label,.studio .tools { font-size:14px; line-height:1.6 }
+.studio p { color:var(--muted-foreground); margin:8px 0 }
+.studio summary { cursor:pointer; font-weight:550; margin-top:12px }
+.studio section { padding:clamp(14px,2vw,24px); margin:20px 0; border:1px solid var(--border); border-radius:18px; background:var(--surface) }
+.studio section:fullscreen { overflow:auto; background:var(--background) }
+.studio textarea { width:100%; min-height:84px; padding:14px; background:var(--background); border:1px solid var(--border); border-radius:12px; margin-top:12px }
+.studio .tools { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:12px 0 }
+.studio button,.studio select { padding:8px 13px; border:1px solid var(--border); border-radius:9px; font-weight:550; background:var(--background); cursor:pointer }
+.studio button.primary,.studio button[aria-pressed=true] { background:#5045ca; color:white }
+.studio button:hover { border-color:#726ceb }
+.studio button:disabled { opacity:.5; cursor:default }
+.studio .source { display:grid; grid-template-columns:190px minmax(0,1fr); gap:14px }
+.studio aside button { display:block; margin:4px 0; font:13px monospace }
+.studio pre { font-size:13px; padding:16px; max-height:70vh; overflow:auto; background:#0f1627; color:#dee6f4; border-radius:12px }
+.studio .keyword { color:#c6adff }
+.studio .literal { color:#9ce4cf }
+@media(max-width:700px) { .studio .source { display:block } .studio aside button { display:inline-block } }
+
+.studio .agent-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:10px; align-items:start }
+.studio .agent-grid details { border:1px solid var(--border); border-radius:12px; padding:12px; min-width:0 }
+.studio .agent-grid summary { margin:0 }
+.studio .agent-grid small { display:block; margin-top:4px; font-size:11px; letter-spacing:.05em }
+.studio .agent-grid [data-state=RUNNING] { border-color:#8176ef; box-shadow:inset 3px 0 #8176ef }
+.studio .agent-grid [data-state=COMPLETED] { box-shadow:inset 3px 0 #239b77 }
+.studio .agent-grid [data-state=FAILED] { box-shadow:inset 3px 0 #dc526c }
+.studio .agent-grid [data-state=DEFERRED] { border-style:dashed }

@@ -1,8 +1,9 @@
+import Studio from "./Studio";
 import WorkflowArtifacts from "./WorkflowArtifacts";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState } from "react";
 
-import { useDashboardStore } from "../../store/dashboardStore";
+
 
 import { getProjects } from "../../services/projectService";
 
@@ -142,6 +143,7 @@ function mapWorkflowStatus(
 function getTaskProgress(
   tasks: WorkflowTask[],
 ): number {
+  tasks = tasks.filter(task => task.status !== "DEFERRED");
   if (tasks.length === 0) {
     return 0;
   }
@@ -170,6 +172,7 @@ function getWorkflowProgress(
   workflow: WorkflowRun | null,
   tasks: WorkflowTask[],
 ): number {
+  if (workflow?.status==="PENDING") return 0;
   if (tasks.length > 0) {
     return getTaskProgress(tasks);
   }
@@ -179,9 +182,6 @@ function getWorkflowProgress(
   }
 
   switch (workflow.status) {
-    case "PENDING":
-      return 0;
-
     case "RUNNING":
       return 50;
 
@@ -244,8 +244,14 @@ function getUserFacingError(
 function getTaskDescription(
   stage: TaskStage,
   status: TaskStatus,
+  reason?: WorkflowTask["outcomeReason"],
 ): string {
+  if (status === "COMPLETED" && reason === "BROWSER_ONLY")
+    return "Deferral documented · Browser-only application";
+  if (status === "DEFERRED") return `${getStageLabel(stage)} deferred for this browser-only application`;
+  if (status === "CANCELLED") return `${getStageLabel(stage)} cancelled`;
   if (status === "COMPLETED") {
+    if (stage === "DEVOPS") return "Delivery instructions prepared · Cloud deployment deferred";
     return `${getStageLabel(stage)} completed successfully`;
   }
 
@@ -273,7 +279,7 @@ function getTaskDescription(
         return "Reviewing generated source code";
 
       case "DEVOPS":
-        return "Preparing deployment configuration";
+        return "Preparing delivery instructions · Cloud deployment deferred";
 
       default:
         return "Agent is processing this stage";
@@ -307,7 +313,7 @@ function getTaskDescription(
       return "Code review awaiting execution";
 
     case "DEVOPS":
-      return "Deployment configuration awaiting execution";
+      return "Delivery preparation pending · Cloud deployment deferred";
 
     default:
       return "Waiting for workflow execution";
@@ -379,14 +385,7 @@ function getStageIcon(stage: TaskStage) {
 }
 
 export default function ProjectOverview() {
-  const stats = useDashboardStore(
-    (state) => state.stats,
-  );
-
-  const activities = useDashboardStore(
-    (state) => state.activities,
-  );
-
+  const [studio,setStudio]=useState<ApiProject>();
   const [project, setProject] =
     useState<DisplayProject | null>(null);
 
@@ -419,8 +418,8 @@ export default function ProjectOverview() {
 
     const latestWorkflow = [...workflows].sort(
       (a, b) =>
-        new Date(b.updatedAt).getTime() -
-        new Date(a.updatedAt).getTime(),
+        new Date(b.createdAt).getTime() -
+        new Date(a.createdAt).getTime(),
     )[0];
     const latestTasks = await getWorkflowTasks(
       projectId,
@@ -428,7 +427,7 @@ export default function ProjectOverview() {
     );
 
     setWorkflow(latestWorkflow);
-    setTasks(latestTasks);
+    setTasks(latestWorkflow.status==="PENDING"?[]:latestTasks);
     setProject((current) => {
       if (!current) {
         return current;
@@ -445,9 +444,9 @@ export default function ProjectOverview() {
     });
   };
 
-  const canCreateWorkflow = !workflow || workflow.status === "COMPLETED" || workflow.status === "FAILED";
+  const canCreateWorkflow = !workflow || workflow.status === "COMPLETED" || workflow.status === "FAILED" || workflow.status === "CANCELLED";
 
-  const handleCreateWorkflow = async (mode: WorkflowMode) => {
+  const handleCreateWorkflow = async (mode: Exclude<WorkflowMode, "STUDIO">) => {
     if (!project || !canCreateWorkflow || isStartingWorkflow) return;
 
     setIsStartingWorkflow(true);
@@ -488,20 +487,11 @@ export default function ProjectOverview() {
     }
   };
 
-  /**
-   * Keep the existing dashboard simulation alive for
-   * statistics and recent activity.
-   *
-   * The engineering pipeline itself does NOT use the
-   * simulated agent state anymore.
-   */
-  useEffect(() => {
-    const unsubscribe = useDashboardStore
-      .getState()
-      .startSimulation();
-
-    return () => unsubscribe();
-  }, []);
+  const activities = tasks.filter(task => task.status !== "WAITING").map(task => ({
+    text: getTaskDescription(task.stage, task.status, task.outcomeReason),
+    timestamp: new Date(task.updatedAt),
+    time: new Date(task.updatedAt).toLocaleString(),
+  })).sort((a,b) => b.timestamp.getTime() - a.timestamp.getTime());
 
   /**
    * Load the authenticated user's real project,
@@ -529,21 +519,17 @@ export default function ProjectOverview() {
           return;
         }
 
-        /*
-         * For now the overview displays the first real
-         * project returned by the authenticated user's
-         * Project API.
-         */
-        const selectedProjectId = sessionStorage.getItem(
-  "solaraith_selected_project_id",
-);
-
-const backendProject =
-  projects.find((p) => p.id === selectedProjectId) ||
-  projects[0];
-
-let backendWorkflow: WorkflowRun | null = null;
-let backendTasks: WorkflowTask[] = [];
+        const selectedProjectId = sessionStorage.getItem("solaraith_selected_project_id");
+        const backendProject = selectedProjectId
+          ? projects.find(p => p.id === selectedProjectId)
+          : projects[0];
+        if (!backendProject) throw new Error("The selected project is unavailable.");
+        if (backendProject.studio) {
+          setStudio(backendProject);
+          return;
+        }
+        let backendWorkflow: WorkflowRun | null = null;
+        let backendTasks: WorkflowTask[] = [];
 
         try {
           const workflows = await getWorkflows(
@@ -552,12 +538,12 @@ let backendTasks: WorkflowTask[] = [];
 
           if (workflows.length > 0) {
             /*
-             * Use the most recently updated workflow.
+             * Use the most recently created workflow.
              */
             backendWorkflow = [...workflows].sort(
               (a, b) =>
-                new Date(b.updatedAt).getTime() -
-                new Date(a.updatedAt).getTime(),
+                new Date(b.createdAt).getTime() -
+                new Date(a.createdAt).getTime(),
             )[0];
 
             /*
@@ -580,7 +566,7 @@ let backendTasks: WorkflowTask[] = [];
         }
 
         setWorkflow(backendWorkflow);
-        setTasks(backendTasks);
+        setTasks(backendWorkflow?.status==="PENDING"?[]:backendTasks);
 
         const displayStatus = backendWorkflow
           ? mapWorkflowStatus(backendWorkflow.status)
@@ -656,8 +642,8 @@ let backendTasks: WorkflowTask[] = [];
 
         const latestWorkflow = [...workflows].sort(
           (a, b) =>
-            new Date(b.updatedAt).getTime() -
-            new Date(a.updatedAt).getTime(),
+            new Date(b.createdAt).getTime() -
+            new Date(a.createdAt).getTime(),
         )[0];
 
         if (cancelled) {
@@ -674,7 +660,7 @@ let backendTasks: WorkflowTask[] = [];
         }
 
         setWorkflow(latestWorkflow);
-        setTasks(latestTasks);
+        setTasks(latestWorkflow.status==="PENDING"?[]:latestTasks);
 
         setProject((current) => {
           if (!current) {
@@ -776,6 +762,7 @@ let backendTasks: WorkflowTask[] = [];
       description: getTaskDescription(
         stageConfig.stage,
         status,
+        task?.outcomeReason,
       ),
       failureReason: task?.failureReason,
       icon:
@@ -818,6 +805,7 @@ let backendTasks: WorkflowTask[] = [];
   /**
    * Error / no project state.
    */
+  if (studio) return <Studio project={studio} key={studio.id}/>;
   if (!project) {
     return (
       <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] pb-12">
@@ -1026,9 +1014,9 @@ let backendTasks: WorkflowTask[] = [];
 
           <StatCard
             icon={Clock3}
-            label="Build Time"
-            value={stats.buildTime}
-            detail="Current iteration average"
+            label="Completed stages"
+            value={String(tasks.filter(task => task.status === "COMPLETED").length)}
+            detail="Selected workflow"
             delay={0.15}
           />
 
@@ -1335,6 +1323,7 @@ let backendTasks: WorkflowTask[] = [];
               </div>
             </div>
 
+            {!activities.length && <p className="mt-3 text-sm">No stages have run yet.</p>}
             {/* Activity List */}
             <div className="mt-6 space-y-5">
               <AnimatePresence initial={false}>
@@ -1490,6 +1479,11 @@ let backendTasks: WorkflowTask[] = [];
             </Link>
           </motion.aside>
         </div>
+        <section className="mt-6 rounded-xl border border-[var(--border)] p-5">
+          <h2 className="text-lg font-semibold">Versioned application builder</h2>
+          <p className="my-3 text-sm">Keep this workflow and start a separate, editable application from a product description. Archived source is not imported.</p>
+          <Link className="text-indigo-500" to="/dashboard/new" state={{name:project.name}}>Start a versioned application →</Link>
+        </section>
         {workflow && (
           <WorkflowArtifacts
             key={workflow.id}

@@ -348,12 +348,12 @@ export default function MobileDashboardMenu() {
                     <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
 
                     <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-emerald-500">
-                      System Online
+                      Project workspace
                     </span>
                   </div>
 
                   <p className="mt-2 text-[9px] leading-4 text-[var(--muted-foreground)]">
-                    AI engineering infrastructure is operational.
+                    Open a project to check build status.
                   </p>
                 </div>
               </div>

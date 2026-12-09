@@ -8,6 +8,7 @@ import java.util.UUID;
 public class ProjectResponse {
 
     private UUID id;
+    public boolean studio;
     private String name;
     private String description;
     private ProjectStatus status;
@@ -32,7 +33,7 @@ public class ProjectResponse {
     public static ProjectResponse fromEntity(Project project) {
         if (project == null) return null;
         UUID userId = (project.getUser() != null) ? project.getUser().getId() : null;
-        return new ProjectResponse(
+        var response = new ProjectResponse(
                 project.getId(),
                 project.getName(),
                 project.getDescription(),
@@ -41,6 +42,8 @@ public class ProjectResponse {
                 project.getCreatedAt(),
                 project.getUpdatedAt()
         );
+        response.studio = project.isStudio();
+        return response;
     }
 
     public UUID getId() { return id; }

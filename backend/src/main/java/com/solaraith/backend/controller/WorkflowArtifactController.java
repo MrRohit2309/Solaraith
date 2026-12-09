@@ -41,7 +41,10 @@ public class WorkflowArtifactController {
             @PathVariable UUID projectId, @PathVariable UUID workflowId,
             @AuthenticationPrincipal UserPrincipal user
     ) {
-        workflows.getWorkflowById(projectId, workflowId, user);
+        var workflow = workflows.getWorkflowById(projectId, workflowId, user);
+        if (workflow.getMode() == WorkflowMode.STUDIO) {
+            throw new ResourceNotFoundException("Studio delivery requires a published build.");
+        }
         return artifacts.list(workflowId);
     }
 

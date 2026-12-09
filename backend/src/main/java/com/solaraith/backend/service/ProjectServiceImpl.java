@@ -20,6 +20,9 @@ import com.solaraith.backend.security.UserPrincipal;
 @Service
 public class ProjectServiceImpl implements ProjectService {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private ProductInput input;
+
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
 
@@ -50,6 +53,12 @@ public class ProjectServiceImpl implements ProjectService {
                 owner
         );
 
+        input.safe(project.getName());
+        if (request.studio || (project.getDescription()!=null && !project.getDescription().isBlank()))
+            input.safe(project.getDescription());
+        if (request.studio) {
+            project.setStudio(true);
+        }
         Project saved = projectRepository.save(project);
 
         return ProjectResponse.fromEntity(saved);
@@ -94,6 +103,12 @@ public class ProjectServiceImpl implements ProjectService {
                         "Project not found with id: " + id
                 ));
 
+        input.safe(request.getName());
+        if (request.getDescription()!=null && !request.getDescription().isBlank()) input.safe(request.getDescription());
+        if (project.isStudio()) {
+            if (request.getStatus() != null && request.getStatus() != project.getStatus())
+                throw new IllegalArgumentException("Build status is managed by the application builder.");
+        }
         project.setName(request.getName().trim());
 
         project.setDescription(

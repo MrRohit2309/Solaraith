@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { getWorkflowWebsitePreview } from "../../services/workflowService";
+import {readBuild} from "../../services/studio";
+import { getWorkflowWebsitePreview, type WebsitePreviewBundle } from "../../services/workflowService";
 
 import { makeWebsitePreviewDocument, STORAGE_LIMIT, STORAGE_MESSAGE } from "./websitePreviewDocument";
 
-export default function WebsitePreview({ projectId, workflowId }: { projectId: string; workflowId: string }) {
+export default function WebsitePreview({ projectId, workflowId, studio=false }: { projectId: string; workflowId: string; studio?:boolean }) {
   const iframe = useRef<HTMLIFrameElement>(null);
   const [document, setDocument] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const storageKey = `solaraith.website-preview.v1:${projectId}:${workflowId}`;
+    const storageKey = studio ? "solaraith.studio.v1:"+projectId : `solaraith.website-preview.v1:${projectId}:${workflowId}`;
     const controller = new AbortController();
     function savePreviewStorage(event: MessageEvent) {
       if (event.origin !== "null" || event.source !== iframe.current?.contentWindow) return;
@@ -27,7 +28,7 @@ export default function WebsitePreview({ projectId, workflowId }: { projectId: s
       }
     }
     window.addEventListener("message", savePreviewStorage);
-    void getWorkflowWebsitePreview(projectId, workflowId, controller.signal)
+    void (studio ? readBuild<WebsitePreviewBundle>(projectId,"/"+workflowId+"/preview",controller.signal) : getWorkflowWebsitePreview(projectId, workflowId, controller.signal))
       .then(bundle => {
         if (controller.signal.aborted) return;
         let saved = "[]";
@@ -48,7 +49,7 @@ export default function WebsitePreview({ projectId, workflowId }: { projectId: s
       controller.abort();
       window.removeEventListener("message", savePreviewStorage);
     };
-  }, [projectId, workflowId]);
+  }, [projectId, workflowId, studio]);
 
   if (error) return <p role="alert" className="mt-3 text-sm text-red-500">{error}</p>;
   if (!document) return <p role="status" className="mt-3 text-sm">Loading website preview…</p>;

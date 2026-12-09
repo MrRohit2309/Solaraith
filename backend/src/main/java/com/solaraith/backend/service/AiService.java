@@ -154,7 +154,9 @@ public class AiService {
         if (provider == null || !inference.provider().equals(provider.id())) {
             throw new GenerationFailure(inference.provider(), "DISABLED", "Selected generation provider is unavailable.");
         }
-        return bounded(inference, () -> {
+        var observer=observations.get();
+        if(observer!=null) observer.onAttempt(inference,path);
+        var result=bounded(inference, () -> {
             long started = System.nanoTime();
             var response = provider.generate(new GenerationProvider.Request(capability, path, prompt, schema, inference));
             long durationMs = (System.nanoTime() - started) / 1_000_000;
@@ -167,6 +169,17 @@ public class AiService {
             return new ArtifactResult(response.content(), actualModel, response.promptTokens(),
                     response.completionTokens(), finish, durationMs, inference);
         });
+        if(observer!=null) observer.onResponse(result);
+        return result;
+    }
+
+    // The orchestrator runs one stage at a time on its worker. Observe on the caller
+    // so provider threads cannot update a cancelled or subsequent build.
+    private static final ThreadLocal<WebsiteBrief.Meter> observations=new ThreadLocal<>();
+    static <T> T measure(WebsiteBrief.Meter meter, java.util.function.Supplier<T> work) {
+        if(observations.get()!=null) throw new IllegalStateException("Nested inference observation.");
+        observations.set(meter);
+        try {return work.get();} finally {observations.remove();}
     }
 
     private static boolean safeModel(String model) {

@@ -7,6 +7,7 @@ export type ProjectStatus =
   | "FAILED";
 
 export interface Project {
+  studio?: boolean;
   id: string;
   name: string;
   description: string | null;
@@ -17,6 +18,7 @@ export interface Project {
 }
 
 export interface CreateProjectRequest {
+  studio?: boolean;
   name: string;
   description?: string;
 }

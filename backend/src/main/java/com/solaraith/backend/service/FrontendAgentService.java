@@ -6,7 +6,6 @@ import org.springframework.stereotype.Service;
 
 import com.solaraith.backend.entity.AgentLog;
 import com.solaraith.backend.entity.LogLevel;
-import com.solaraith.backend.entity.Project;
 import com.solaraith.backend.entity.TaskStage;
 import com.solaraith.backend.entity.TaskStatus;
 import com.solaraith.backend.entity.WorkflowTask;
@@ -40,10 +39,17 @@ public class FrontendAgentService {
      * WorkflowTaskService so this service cannot bypass validation.
      */
     public String execute(WorkflowTask task) {
+        return execute(task, task == null || task.getWorkflowRun() == null
+                || task.getWorkflowRun().getProject() == null ? null : task.getWorkflowRun().getProject().getDescription());
+    }
+
+    String executeForStudio(WorkflowTask task, String context) {
+        return execute(task, context);
+    }
+
+    private String execute(WorkflowTask task, String description) {
         validateTask(task);
 
-        Project project = task.getWorkflowRun().getProject();
-        String description = project.getDescription();
         if (description == null || description.isBlank()) {
             logError(task, "Project context must not be blank");
             throw new IllegalArgumentException(
@@ -72,6 +78,11 @@ public class FrontendAgentService {
                     + exception.getMessage());
             throw exception;
         }
+    }
+
+    java.util.Map<String,String> website(WorkflowTask task,String brief,WorkflowArtifactService artifacts) {
+        validateTask(task);
+        return artifacts.studioWebsite(task,brief);
     }
 
     private void validateTask(WorkflowTask task) {

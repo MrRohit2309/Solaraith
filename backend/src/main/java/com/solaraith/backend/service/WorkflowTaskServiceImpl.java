@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.solaraith.backend.dto.WorkflowTaskResponse;
 import com.solaraith.backend.entity.Project;
 import com.solaraith.backend.entity.TaskStatus;
+import com.solaraith.backend.entity.TaskStage;
+import com.solaraith.backend.entity.WorkflowMode;
 import com.solaraith.backend.entity.WorkflowRun;
 import com.solaraith.backend.entity.WorkflowStatus;
 import com.solaraith.backend.entity.WorkflowTask;
@@ -116,6 +118,10 @@ public class WorkflowTaskServiceImpl implements WorkflowTaskService {
             );
         }
 
+        if (workflowRun.getMode() == WorkflowMode.STUDIO ||
+                !WorkflowStatus.RUNNING.name().equals(workflowRunRepository.lockCurrentStatus(workflowId))) {
+            throw new DuplicateResourceException("Workflow is not running or is reserved for Studio.");
+        }
         WorkflowTask task = workflowTaskRepository.findById(taskId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Task not found with id: " + taskId
@@ -128,6 +134,10 @@ public class WorkflowTaskServiceImpl implements WorkflowTaskService {
         }
 
         validateStatusTransition(task.getStatus(), status);
+        if (status == TaskStatus.DEFERRED && !task.canDefer()
+                || status == TaskStatus.COMPLETED && task.canDefer()) {
+            throw new DuplicateResourceException("Outcome does not match the scope of this stage.");
+        }
 
         task.setStatus(status);
         WorkflowTask savedTask = workflowTaskRepository.save(task);
@@ -160,6 +170,7 @@ public class WorkflowTaskServiceImpl implements WorkflowTaskService {
                         && requestedStatus == TaskStatus.RUNNING)
                         || (currentStatus == TaskStatus.RUNNING
                         && (requestedStatus == TaskStatus.COMPLETED
+                        || requestedStatus == TaskStatus.DEFERRED
                         || requestedStatus == TaskStatus.FAILED));
 
         if (!validTransition) {
@@ -176,16 +187,27 @@ public class WorkflowTaskServiceImpl implements WorkflowTaskService {
         List<WorkflowTask> tasks = workflowTaskRepository
                 .findByWorkflowRunId(workflowRun.getId());
 
-        if (tasks.stream().anyMatch(
-                task -> task.getStatus() == TaskStatus.FAILED
-        )) {
-            workflowRun.setStatus(WorkflowStatus.FAILED);
-            workflowRunRepository.save(workflowRun);
-        } else if (!tasks.isEmpty() && tasks.stream().allMatch(
-                task -> task.getStatus() == TaskStatus.COMPLETED
-        )) {
-            workflowRun.setStatus(WorkflowStatus.COMPLETED);
+        WorkflowStatus outcome = aggregate(workflowRun, tasks);
+        if (outcome != workflowRun.getStatus()) {
+            workflowRun.setStatus(outcome);
             workflowRunRepository.save(workflowRun);
         }
+    }
+
+    static WorkflowStatus aggregate(WorkflowRun run, List<WorkflowTask> tasks) {
+        if (run.getStatus() != WorkflowStatus.RUNNING) return run.getStatus();
+        if (tasks.stream().anyMatch(t -> t.getStatus() == TaskStatus.CANCELLED)) return WorkflowStatus.CANCELLED;
+        if (tasks.stream().anyMatch(t -> t.getStatus() == TaskStatus.FAILED)) return WorkflowStatus.FAILED;
+        var seen = java.util.EnumSet.noneOf(TaskStage.class);
+        for (WorkflowTask task : tasks) {
+            if (task.getWorkflowRun() == null || run.getId() == null
+                    || !run.getId().equals(task.getWorkflowRun().getId())
+                    || task.getStage() == null || !seen.add(task.getStage()))
+                return WorkflowStatus.RUNNING;
+            if (task.getStatus() == TaskStatus.DEFERRED && task.canDefer()
+                    && task.getOutcomeReason() == WorkflowTask.OutcomeReason.BROWSER_ONLY) continue;
+            if (task.getStatus() != TaskStatus.COMPLETED) return WorkflowStatus.RUNNING;
+        }
+        return seen.size() == TaskStage.values().length ? WorkflowStatus.COMPLETED : WorkflowStatus.RUNNING;
     }
 }

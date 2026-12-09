@@ -106,6 +106,32 @@ class WorkflowArtifactServiceTest {
               return <main><button onClick={getEvents}>Load events</button></main>;
             }
             """;
+    private static final String TASKFLOW_APP = """
+            import { useState } from "react";
+            import { getEvents } from "./api";
+            type Status = "todo" | "in_progress" | "done";
+            type Task = { id: number; title: string; status: Status };
+            export default function App() {
+              const TODO: Status = "todo";
+              const [tasks, setTasks] = useState<Task[]>([
+                { id: 1, title: "TODO", status: TODO }
+              ]);
+              const pending = tasks.filter(task => task.status === TODO);
+              const markDone = (id: number) => setTasks(current => current.map(task =>
+                task.id === id ? { ...task, status: "done" } : task));
+              const helpLabel = "FIXME and PLACEHOLDER_IMPLEMENTATION are visible data";
+              return (
+                <main className="task-flow">
+                  <h1>TaskFlow</h1>
+                  <p>{pending.length} todo tasks</p>
+                  <button className="todo" onClick={() => markDone(1)}>TODO</button>
+                  <button type="button" onClick={getEvents}>Refresh events</button>
+                  <span>{helpLabel}</span>
+                  <span>INSERT_IMPLEMENTATION_HERE</span>
+                </main>
+              );
+            }
+            """;
     private static final String MAIN = """
             import { createRoot } from "react-dom/client";
             import App from "./App";
@@ -423,6 +449,71 @@ class WorkflowArtifactServiceTest {
                 anyString());
         verify(checkpoints).save(eq(task.getWorkflowRun().getId()), eq(TaskStage.FRONTEND),
                 eq("frontend/src/App.tsx"), eq(APP.strip()), anyString());
+    }
+
+    @Test
+    void acceptsTaskFlowTodoStatusesIdentifiersStringsAndJsxLabels() {
+        var task = task();
+        stubFrontendFiles("""
+                .task-flow { color: #123; }
+                .todo { content: "PLACEHOLDER_IMPLEMENTATION"; }
+                """);
+        when(ai.generateArtifact(anyString(), isNull(), eq("frontend/src/App.tsx")))
+                .thenReturn(generated(TASKFLOW_APP));
+
+        service.generate(task, "TaskFlow frontend implementation");
+
+        verify(checkpoints).save(eq(task.getWorkflowRun().getId()), eq(TaskStage.FRONTEND),
+                eq("frontend/src/App.tsx"), eq(TASKFLOW_APP.strip()), anyString());
+    }
+
+    @Test
+    void rejectsUnfinishedCommentsWithSanitizedContextDiagnostics() {
+        var source = TASKFLOW_APP.replace("const TODO:", "// TODO: PRIVATE_SENTINEL\n  const TODO:");
+        var failure = rejectFrontendSource(source, ".task-flow { color: #123; }");
+        String diagnostic = failure.getMessage();
+        assertTrue(diagnostic.contains("'TODO'"));
+        assertTrue(diagnostic.contains("comment"));
+        assertTrue(diagnostic.contains("line"));
+        assertFalse(diagnostic.contains("PRIVATE_SENTINEL"));
+        assertFalse(diagnostic.contains(source));
+
+        failure = rejectFrontendSource(TASKFLOW_APP,
+                "/* FIXME: PRIVATE_SENTINEL */ .task-flow { color: #123; }");
+        diagnostic = failure.getMessage();
+        assertTrue(diagnostic.contains("'FIXME'"));
+        assertTrue(diagnostic.contains("comment"));
+        assertFalse(diagnostic.contains("PRIVATE_SENTINEL"));
+    }
+
+    @Test
+    void rejectsExplicitPlaceholderIdentifiers() {
+        for (String marker : List.of("IMPLEMENT_ME", "PLACEHOLDER_IMPLEMENTATION",
+                "INSERT_IMPLEMENTATION_HERE")) {
+            var source = TASKFLOW_APP.replace("const TODO:",
+                    "const unfinished = " + marker + ";\n  const TODO:");
+            var failure = rejectFrontendSource(source, ".task-flow { color: #123; }");
+            assertTrue(failure.getMessage().contains("'" + marker + "'"));
+            assertTrue(failure.getMessage().contains("code placeholder"));
+            assertFalse(failure.getMessage().contains(source));
+        }
+    }
+
+    @Test
+    void rejectsEmptyFunctionStubs() {
+        var source = TASKFLOW_APP.replace("const TODO:", "function archiveTask() {}\n  const TODO:");
+        var failure = rejectFrontendSource(source, ".task-flow { color: #123; }");
+        assertTrue(failure.getMessage().contains("empty function body"));
+        assertTrue(failure.getMessage().contains("function stub"));
+        assertTrue(failure.getMessage().contains("line"));
+        assertFalse(failure.getMessage().contains(source));
+    }
+
+    private IllegalStateException rejectFrontendSource(String app, String css) {
+        var task = task();
+        stubFrontendFiles(css);
+        when(ai.generateArtifact(anyString(), isNull(), eq("frontend/src/App.tsx"))).thenReturn(generated(app));
+        return assertThrows(IllegalStateException.class, () -> service.generate(task, "TaskFlow frontend"));
     }
 
     private static final String EXPLICIT_ENDPOINTS = """

@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, useLocation } from "react-router-dom";
 
 import MainLayout from "../layouts/MainLayout";
 import DashboardShell from "../layouts/DashboardShell";
@@ -19,6 +19,7 @@ import ProjectOverview from "../components/dashboard/ProjectOverview";
 import DashboardSettings from "../components/dashboard/DashboardSettings";
 
 export default function AppRoutes() {
+  const location=useLocation();
   return (
     <Routes>
       <Route element={<MainLayout />}>
@@ -35,7 +36,7 @@ export default function AppRoutes() {
         {/* Dashboard */}
         <Route path="/dashboard" element={<DashboardShell />}>
           <Route index element={<Dashboard />} />
-          <Route path="project" element={<ProjectOverview />} />
+          <Route path="project" element={<ProjectOverview key={location.search} />} />
           <Route path="agents" element={<AgentCommandCenter />} />
           <Route path="settings" element={<DashboardSettings />} />
           <Route path="new" element={<NewProject />} />

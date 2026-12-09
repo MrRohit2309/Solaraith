@@ -54,8 +54,8 @@ public class WorkflowTaskController {
             @RequestParam TaskStatus status,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
-        if (status == TaskStatus.COMPLETED) {
-            throw new DuplicateResourceException("Completion is recorded by workflow execution");
+        if (status == TaskStatus.COMPLETED || status == TaskStatus.DEFERRED || status == TaskStatus.CANCELLED) {
+            throw new DuplicateResourceException("Outcomes are managed by the workflow. Cancel the entire workflow to stop it.");
         }
         WorkflowTaskResponse task = workflowTaskService.updateTaskStatus(
                 projectId,

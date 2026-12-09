@@ -19,9 +19,12 @@ export type TaskStatus =
   | "WAITING"
   | "RUNNING"
   | "COMPLETED"
-  | "FAILED";
+  | "FAILED"
+  | "DEFERRED"
+  | "CANCELLED";
 
-export type WorkflowMode = "FULL_STACK" | "FRONTEND_FIRST";
+export type WorkflowMode = "FULL_STACK" | "FRONTEND_FIRST" | "STUDIO";
+export type TaskOutcomeReason = "BROWSER_ONLY" | "DEPLOYMENT_DEFERRED" | "CANCELLED_BY_USER" | "STAGE_FAILED";
 
 export interface WorkflowRun {
   mode?: WorkflowMode;
@@ -37,6 +40,7 @@ export interface WorkflowTask {
   workflowId: string;
   stage: TaskStage;
   status: TaskStatus;
+  outcomeReason?: TaskOutcomeReason | null;
   failureReason?: string | null;
   createdAt: string;
   updatedAt: string;

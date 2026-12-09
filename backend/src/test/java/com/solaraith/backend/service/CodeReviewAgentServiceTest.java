@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -101,6 +102,22 @@ class CodeReviewAgentServiceTest {
         verify(agentLogRepository).save(log.capture());
         assertEquals(LogLevel.INFO, log.getValue().getLevel());
         assertEquals(reviewTask, log.getValue().getWorkflowTask());
+    }
+
+    @Test
+    void studioReviewReceivesGeneratedSourceAsExplicitEvidence() {
+        stubAllOutputs();
+        when(aiService.generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.CODE_REVIEW)))
+                .thenReturn("Reviewed source evidence.");
+
+        service().executeForStudio(reviewTask,"Add a library search page.",
+                "--- src/App.tsx ---\nexport default function App() { return null; }");
+
+        verify(aiService).generate(argThat(prompt ->
+                        prompt.contains("Generated Studio source supplied for review:")
+                                && prompt.contains("src/App.tsx")
+                                && prompt.contains("Add a library search page.")),
+                org.mockito.ArgumentMatchers.eq(GenerationCapability.CODE_REVIEW));
     }
 
     @Test

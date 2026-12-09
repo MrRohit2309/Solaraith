@@ -74,6 +74,22 @@ class FrontendWebsiteTest {
     }
 
     @Test
+    void singleRequestPolicyPreservesTruncationAndNeverAttemptsRepair(@TempDir Path temp) {
+        String tooling=System.getProperty("solaraith.test.website-tooling","");
+        assumeTrue(!tooling.isBlank(),"Requires trusted tool inventory.");
+        var task=new WorkflowTask(new WorkflowRun(null,WorkflowMode.STUDIO),TaskStage.FRONTEND);
+        var ai=mock(AiService.class);
+        when(ai.generateArtifact(anyString(),eq(FrontendWebsite.SCHEMA),eq(FrontendWebsite.APP),eq(GenerationCapability.WEBSITE)))
+                .thenReturn(new AiService.ArtifactResult("{","fixture",100,6000,"length",1L));
+        var service=new WorkflowArtifactService(ai,null,mapper,mock(WorkflowArtifactCheckpoint.class),null);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,"websiteMaxAttempts",1);
+        var failure=assertThrows(IllegalStateException.class,()->service.generateWebsiteBundle(task,"Book tracker",Path.of(tooling),temp.resolve("dist")));
+        assertTrue(failure.getMessage().contains("TRUNCATED"));
+        verify(ai,times(1)).generateArtifact(anyString(),any(),anyString(),eq(GenerationCapability.WEBSITE));
+        assertFalse(Files.exists(temp.resolve("dist")));
+    }
+
+    @Test
     void productionBundleRepairsTruncationThenCompilesWithTrustedTools(@TempDir Path temp) throws Exception {
         String tooling = System.getProperty("solaraith.test.website-tooling", "");
         assumeTrue(!tooling.isBlank(), "Set solaraith.test.website-tooling to run the isolated compiler integration test.");

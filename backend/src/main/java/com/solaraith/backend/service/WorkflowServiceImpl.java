@@ -16,6 +16,7 @@ import com.solaraith.backend.entity.Project;
 import com.solaraith.backend.entity.TaskStage;
 import com.solaraith.backend.entity.TaskStatus;
 import com.solaraith.backend.entity.WorkflowRun;
+import com.solaraith.backend.entity.WorkflowMode;
 import com.solaraith.backend.entity.WorkflowStatus;
 import com.solaraith.backend.entity.WorkflowTask;
 import com.solaraith.backend.exception.DuplicateResourceException;
@@ -57,15 +58,18 @@ public class WorkflowServiceImpl implements WorkflowService {
             UUID projectId,
             UserPrincipal userPrincipal
     ) {
-        return createWorkflow(projectId, userPrincipal, com.solaraith.backend.entity.WorkflowMode.FULL_STACK);
+        return createWorkflow(projectId, userPrincipal, WorkflowMode.FULL_STACK);
     }
 
     @Override
     @Transactional
     public WorkflowResponse createWorkflow(UUID projectId, UserPrincipal userPrincipal,
-            com.solaraith.backend.entity.WorkflowMode mode) {
+            WorkflowMode mode) {
         Project project = getOwnedProject(projectId, userPrincipal);
 
+        if (mode == WorkflowMode.STUDIO) {
+            throw new DuplicateResourceException("Studio orchestration is not enabled.");
+        }
         WorkflowRun workflowRun = new WorkflowRun(project, mode);
 
         /*
@@ -128,23 +132,18 @@ public class WorkflowServiceImpl implements WorkflowService {
             WorkflowStatus status,
             UserPrincipal userPrincipal
     ) {
-        getOwnedProject(projectId, userPrincipal);
-
-        WorkflowRun workflowRun = workflowRunRepository.findById(workflowId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Workflow not found with id: " + workflowId
-                ));
-
-        if (!workflowRun.getProject().getId().equals(projectId)) {
-            throw new ResourceNotFoundException(
-                    "Workflow not found with id: " + workflowId
-            );
+        var workflowRun = getLockedWorkflowForProject(getOwnedProject(projectId, userPrincipal), workflowId);
+        if (status != WorkflowStatus.CANCELLED && status != WorkflowStatus.FAILED) {
+            throw new DuplicateResourceException("Use workflow execution to start, retry or complete a workflow.");
         }
-
-        if (status == null) {
-            throw new IllegalArgumentException(
-                    "Workflow status must not be null"
-            );
+        if (workflowRun.getStatus() != WorkflowStatus.PENDING && workflowRun.getStatus() != WorkflowStatus.RUNNING) {
+            throw new DuplicateResourceException("A finished workflow cannot be changed.");
+        }
+        if (status == WorkflowStatus.CANCELLED) {
+            for (var task : workflowRun.getTasks()) {
+                if (task.getStatus() == TaskStatus.WAITING || task.getStatus() == TaskStatus.RUNNING)
+                    task.setStatus(TaskStatus.CANCELLED);
+            }
         }
 
         workflowRun.setStatus(status);
@@ -209,7 +208,7 @@ public class WorkflowServiceImpl implements WorkflowService {
             TaskStage repair = invalidStage.get();
             for (WorkflowTask task : run.getTasks()) {
                 if (task.getStage().ordinal() > repair.ordinal()
-                        && task.getStatus() == TaskStatus.COMPLETED) {
+                        && (task.getStatus() == TaskStatus.COMPLETED || task.getStatus() == TaskStatus.DEFERRED)) {
                     task.setStatus(TaskStatus.WAITING);
                     workflowTaskRepository.save(task);
                 }
@@ -260,6 +259,9 @@ public class WorkflowServiceImpl implements WorkflowService {
             );
         }
 
+        if (workflowRun.getMode() == WorkflowMode.STUDIO) {
+            throw new DuplicateResourceException("Studio orchestration is not enabled.");
+        }
         return workflowRun;
     }
 

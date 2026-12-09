@@ -11,6 +11,9 @@ import java.util.UUID;
 
 @Repository
 public interface ProjectRepository extends JpaRepository<Project, UUID> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select p from Project p where p.id = :id and p.user.id = :userId")
+    Optional<Project> lockOwned(UUID id, UUID userId);
     List<Project> findByUserId(UUID userId);
     List<Project> findByStatus(ProjectStatus status);
     Optional<Project> findByIdAndUserId(UUID id, UUID userId);

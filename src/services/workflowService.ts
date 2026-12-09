@@ -85,7 +85,7 @@ export async function startWorkflow(
  */
 export async function createWorkflow(
   projectId: string,
-  mode: WorkflowMode = "FULL_STACK",
+  mode: Exclude<WorkflowMode, "STUDIO"> = "FULL_STACK",
 ): Promise<WorkflowRun> {
   const response = await fetch(
     `${API_BASE_URL}/projects/${projectId}/workflows?mode=${mode}`,

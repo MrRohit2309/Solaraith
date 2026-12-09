@@ -19,7 +19,7 @@ final class FrontendWebsite {
     static final String STYLE = "frontend/src/styles.css";
     static final List<String> SCAFFOLDS = List.of("frontend/package.json", "frontend/index.html",
             "frontend/src/main.tsx", "frontend/tsconfig.json");
-    static final int APP_OUTPUT = 6000;
+    static final int APP_OUTPUT = 8192;
     static final int STYLE_OUTPUT = 3500;
     static final Map<String, Object> SCHEMA = Map.of("type", "object", "additionalProperties", false,
             "required", List.of("source"), "properties", Map.of("source", Map.of("type", "string")));
@@ -126,6 +126,12 @@ final class FrontendWebsite {
                 Use local synthetic data meeting requested minimums. Omit CSS, commentary, lengthy SVG paths,
                 unnecessary abstractions, external URLs, network calls, scripts, credentials and placeholders.
                 Aim for fewer than 4500 completion tokens including JSON.
+                Keep the implementation under 180 source lines using readable compact functions.
+                Reuse one editor, one list renderer and derived filters/counts. Use native inputs,
+                selects and progress elements. Represent sample records as compact arrays.
+                Use semantic HTML and existing local stylesheet classes, with at most one small
+                inline palette object. Avoid icon libraries, SVG artwork, repeated inline styles,
+                per-card dialogs and decorative sections. Preserve every requested operation.
                 User website requirements:
                 %s
                 """.formatted(requirements);
@@ -171,6 +177,7 @@ final class FrontendWebsite {
     }
 
     static void checkApp(String app) {
+        ProductInput.rejectMetadata(app);
         if (app.isBlank() || BROWSER_ESCAPE.matcher(app).find()) {
             throw new IllegalArgumentException("Website App.tsx must use local data without network or embedded content.");
         }
@@ -203,7 +210,15 @@ final class FrontendWebsite {
         return runIsolated(files, toolingRoot, output, true);
     }
 
+    static WebsitePreview testIsolated(Map<String,String> files,Path root,String acceptance) {
+        return runIsolated(files,root,null,true,acceptance);
+    }
+
     private static WebsitePreview runIsolated(Map<String, String> files, Path toolingRoot, Path output, boolean bundle) {
+        return runIsolated(files,toolingRoot,output,bundle,null);
+    }
+
+    private static WebsitePreview runIsolated(Map<String,String> files,Path toolingRoot,Path output,boolean bundle,String acceptance) {
         if (toolingRoot == null || !toolingRoot.isAbsolute()) {
             throw new IllegalStateException("Configure a trusted absolute website tooling directory before generation.");
         }
@@ -234,6 +249,10 @@ final class FrontendWebsite {
                 throw new IllegalStateException("The website build did not emit a preview entry point.");
             }
             WebsitePreview preview = WebsitePreview.fromBuild(work.resolve("dist"));
+            if(acceptance!=null) {
+                Files.writeString(work.resolve("acceptance.json"),acceptance);
+                execute(work,"Website browser checks",toolingRoot.resolve("backend/studio/website-test.mjs"));
+            }
             if (output != null) {
                 Files.createDirectory(output);
                 try (var artifacts = Files.walk(work.resolve("dist"))) {

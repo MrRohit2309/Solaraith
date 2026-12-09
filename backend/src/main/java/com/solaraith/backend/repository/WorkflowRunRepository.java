@@ -19,6 +19,10 @@ public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, UUID> 
     @Query("select w from WorkflowRun w where w.id = :id")
     Optional<WorkflowRun> findByIdForUpdate(@Param("id") UUID id);
 
+    // A scalar bypasses a stage transaction's potentially stale managed WorkflowRun.
+    @Query(value = "select status from workflow_runs where id = :id for update", nativeQuery = true)
+    String lockCurrentStatus(@Param("id") UUID id);
+
     List<WorkflowRun> findByProjectId(UUID projectId);
     List<WorkflowRun> findByProjectIdAndStatus(UUID projectId, WorkflowStatus status);
 }

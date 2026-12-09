@@ -12,6 +12,9 @@ public class WorkflowTaskResponse {
     private String stage;
     private String status;
     private String failureReason;
+    private WorkflowTask.OutcomeReason outcomeReason;
+
+    public WorkflowTask.OutcomeReason getOutcomeReason() { return outcomeReason; }
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -57,7 +60,7 @@ public class WorkflowTaskResponse {
             WorkflowTask task,
             String failureReason
     ) {
-        return new WorkflowTaskResponse(
+        var response = new WorkflowTaskResponse(
                 task.getId(),
                 task.getWorkflowRun().getId(),
                 task.getStage().name(),
@@ -66,6 +69,15 @@ public class WorkflowTaskResponse {
                 task.getCreatedAt(),
                 task.getUpdatedAt()
         );
+        response.outcomeReason = task.getOutcomeReason();
+        // Old browser workflows completed documentation tasks. Preserve the recorded
+        // status while explaining its scope without rewriting the historical row.
+        if (response.outcomeReason == null && task.getStatus() == com.solaraith.backend.entity.TaskStatus.COMPLETED) {
+            if (task.canDefer()) response.outcomeReason = WorkflowTask.OutcomeReason.BROWSER_ONLY;
+            if (task.getStage() == com.solaraith.backend.entity.TaskStage.DEVOPS)
+                response.outcomeReason = WorkflowTask.OutcomeReason.DEPLOYMENT_DEFERRED;
+        }
+        return response;
     }
 
     public UUID getId() {

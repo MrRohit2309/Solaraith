@@ -9,9 +9,36 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useDashboardStore } from "../../store/dashboardStore";
+import { getCurrentUser, getToken, logout } from "../../services/authService";
+import { getProjects } from "../../services/projectService";
 
 export default function DashboardHeader() {
+  const [username,setUsername]=useState("Account");
+  const [query,search]=useState("");
+  const [searchError,setSearchError]=useState("");
+  const searchInput=useRef<HTMLInputElement>(null);
+  const navigate=useNavigate();
+  const projects=useDashboardStore(state=>state.projects);
+  useEffect(()=>{
+    if(getToken()) void getCurrentUser().then(user=>setUsername(user.username)).catch(()=>setUsername("Account"));
+    function shortcut(e:KeyboardEvent) {
+      if((e.metaKey||e.ctrlKey)&&e.key==="k"){e.preventDefault();searchInput.current?.focus()}
+    }
+    window.addEventListener("keydown",shortcut);
+    return ()=>window.removeEventListener("keydown",shortcut);
+  },[]);
+  async function findProject() {
+    if(!query.trim())return;
+    try {
+      const result=(await getProjects()).find(p=>p.name.toLowerCase().includes(query.trim().toLowerCase()));
+      if(!result){setSearchError("No matching project");return}
+      sessionStorage.setItem("solaraith_selected_project_id",result.id);
+      search("");setSearchError("");
+      navigate("/dashboard/project?project="+result.id);
+    } catch {setSearchError("Project search unavailable")}
+  }
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
 
@@ -128,7 +155,10 @@ export default function DashboardHeader() {
 
             <input
               type="text"
-              placeholder="Search projects, agents..."
+              placeholder="Search projects and press Enter"
+              value={query} ref={searchInput}
+              onChange={e=>{search(e.target.value);setSearchError("")}}
+              onKeyDown={e=>{if(e.key==="Enter") void findProject()}}
               className="
                 w-full
                 bg-transparent
@@ -152,7 +182,7 @@ export default function DashboardHeader() {
                 sm:inline-block
               "
             >
-              ⌘K
+              {searchError || "⌘K"}
             </span>
           </div>
         </div>
@@ -196,7 +226,7 @@ export default function DashboardHeader() {
           {/* Notifications */}
           <div ref={notificationRef} className="relative">
             <button
-              onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+              onClick={() => { if(!isNotificationsOpen) void useDashboardStore.getState().loadDashboard(); setIsNotificationsOpen(!isNotificationsOpen) }}
               type="button"
               aria-label="Notifications"
               className="
@@ -256,40 +286,22 @@ export default function DashboardHeader() {
                     </h4>
                   </div>
                   <div className="mt-3 space-y-3">
-                    {[
-                      {
-                        title: "Backend Agent compiled successfully",
-                        time: "2 min ago",
-                        desc: "Auth routers and models compiled with 0 issues.",
-                        type: "success",
-                      },
-                      {
-                        title: "Security scan passed",
-                        time: "8 min ago",
-                        desc: "Dependency check passed. 0 risks found.",
-                        type: "success",
-                      },
-                      {
-                        title: "Database migration applied",
-                        time: "15 min ago",
-                        desc: "Schema updated on production database replica.",
-                        type: "info",
-                      },
-                    ].map((n, i) => (
+                    {!projects.length&&<p className="text-sm">No project activity loaded.</p>}
+                    {projects.slice(0,4).map((n, i) => (
                       <div
                         key={i}
                         className="text-xs border-b border-white/[0.02] pb-2 last:border-0 last:pb-0"
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-semibold text-[var(--foreground)] truncate max-w-[180px]">
-                            {n.title}
+                            {n.name}
                           </span>
                           <span className="text-[9px] text-[var(--muted-foreground)] shrink-0">
-                            {n.time}
+                            {n.updated}
                           </span>
                         </div>
                         <p className="mt-1 text-[11px] text-[var(--muted-foreground)] leading-4">
-                          {n.desc}
+                          {n.status} · {n.lastActivity}
                         </p>
                       </div>
                     ))}
@@ -348,12 +360,12 @@ export default function DashboardHeader() {
                     shadow-[0_2px_10px_rgba(139,92,246,0.2)]
                   "
                 >
-                  R
+                  {username[0]?.toUpperCase()}
                 </div>
 
                 <div className="hidden sm:flex flex-col">
                   <span className="text-sm font-semibold text-[var(--foreground)] leading-5">
-                    Rohit
+                    {username}
                   </span>
                   <span className="text-[11px] text-[var(--muted-foreground)] font-medium leading-4">
                     Developer
@@ -392,7 +404,7 @@ export default function DashboardHeader() {
                   "
                 >
                   {[
-                    { label: "Profile", href: "#profile", isActive: true },
+                    { label: "Profile", href: "/dashboard/settings", isActive: true },
                     { label: "Account Settings", href: "/dashboard/settings" },
                     { label: "Sign Out", href: "/", isDestructive: true },
                   ].map((item) => {
@@ -424,7 +436,7 @@ export default function DashboardHeader() {
                         <Link
                           key={item.label}
                           to={item.href}
-                          onClick={() => setIsProfileOpen(false)}
+                          onClick={() => {setIsProfileOpen(false);if(item.isDestructive){logout();sessionStorage.removeItem("solaraith_selected_project_id");useDashboardStore.setState({projects:[],activities:[],agents:[],selectedAgent:null});}}}
                           className={classes}
                         >
                           {item.label}

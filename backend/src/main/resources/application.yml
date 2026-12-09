@@ -32,6 +32,9 @@ server:
 
 # Application & Security environment bindings (No hardcoded credentials)
 app:
+  studio:
+    orchestration:
+      enabled: ${SOLARAITH_STUDIO_ORCHESTRATION_ENABLED:false}
   generation:
     deterministic-scaffolds: ${APP_GENERATION_DETERMINISTIC_SCAFFOLDS:false}
     # Optional app.generation.default and app.generation.capabilities.<capability> keys:
@@ -39,6 +42,7 @@ app:
     # Capabilities: requirements, architecture, route-inventory, endpoint-metadata,
     # frontend, website, backend, database, testing, code-review, devops.
     website:
+      max-attempts: ${SOLARAITH_WEBSITE_MAX_ATTEMPTS:2}
       tooling-root: ${SOLARAITH_WEBSITE_TOOLING_ROOT:}
       deterministic-styling: ${SOLARAITH_WEBSITE_DETERMINISTIC_STYLING:false}
     remote:

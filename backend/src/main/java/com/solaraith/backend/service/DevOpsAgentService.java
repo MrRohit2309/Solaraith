@@ -6,7 +6,6 @@ import org.springframework.stereotype.Service;
 
 import com.solaraith.backend.entity.AgentLog;
 import com.solaraith.backend.entity.LogLevel;
-import com.solaraith.backend.entity.Project;
 import com.solaraith.backend.entity.TaskStage;
 import com.solaraith.backend.entity.TaskStatus;
 import com.solaraith.backend.entity.WorkflowTask;
@@ -53,10 +52,17 @@ public class DevOpsAgentService {
      * deployment and infrastructure changes remain outside its scope.
      */
     public String execute(WorkflowTask task) {
+        return execute(task, task == null || task.getWorkflowRun() == null
+                || task.getWorkflowRun().getProject() == null ? null : task.getWorkflowRun().getProject().getDescription());
+    }
+
+    String executeForStudio(WorkflowTask task, String context) {
+        return execute(task,context);
+    }
+
+    private String execute(WorkflowTask task, String description) {
         validateTask(task);
 
-        Project project = task.getWorkflowRun().getProject();
-        String description = project.getDescription();
         if (description == null || description.isBlank()) {
             logError(task, "Project context must not be blank");
             throw new IllegalArgumentException(
@@ -100,6 +106,19 @@ public class DevOpsAgentService {
         }
     }
 
+    byte[] packageWebsite(WorkflowTask task,com.fasterxml.jackson.databind.JsonNode files,
+            AgentArtifact.Source manifest,AgentArtifact.Tests tests) throws java.io.IOException {
+        validateTask(task);
+        if(!tests.typecheck() || !tests.bundle() || !tests.regression() || tests.browser()!=AgentArtifact.BrowserCheck.PASSED
+                || files.size()!=manifest.fileHashes().size())
+            throw new IllegalArgumentException("Website delivery checks incomplete.");
+        manifest.fileHashes().forEach((path,hash)->AgentArtifact.check(
+                hash.equals(AgentArtifactStore.sha256(files.path(path).asText()))));
+        FrontendWebsite.scaffolds().forEach((path,content)->AgentArtifact.check(
+                content.equals(files.path(path.substring("frontend/".length())).asText())));
+        return StudioCompiler.archive(files);
+    }
+
     private void validateTask(WorkflowTask task) {
         if (task == null
                 || task.getWorkflowRun() == null
@@ -134,11 +153,7 @@ public class DevOpsAgentService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         agentName + " task output is required"
                 ));
-        if (sourceTask.getStatus() != TaskStatus.COMPLETED) {
-            throw new IllegalArgumentException(
-                    agentName + " task must be completed"
-            );
-        }
+        AgentTaskPrerequisites.requireAvailable(devOpsTask,sourceTask,stage,agentName);
         List<AgentLog> logs = agentLogRepository
                 .findByWorkflowTaskIdOrderByTimestampAsc(sourceTask.getId());
         return logs.stream()

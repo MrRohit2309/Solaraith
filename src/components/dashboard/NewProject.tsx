@@ -1,3 +1,4 @@
+import {submitBuild} from "../../services/studio";
 import type { WorkflowMode } from "../../types/workflow";
 import { motion } from "framer-motion";
 import {
@@ -17,7 +18,7 @@ import {
   WandSparkles,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createWorkflow, getWorkflows } from "../../services/workflowService";
 import { createProject } from "../../services/projectService";
 
@@ -61,6 +62,11 @@ const agents = [
     icon: Server,
   },
   {
+    name: "Frontend Agent",
+    description: "Generate React and TypeScript source",
+    icon: Code2,
+  },
+  {
     name: "Backend Agent",
     description: "Generate APIs and business logic",
     icon: Code2,
@@ -76,13 +82,13 @@ const agents = [
     icon: TestTube2,
   },
   {
-    name: "Security Agent",
-    description: "Analyze and harden application security",
+    name: "Code Review Agent",
+    description: "Review source and test evidence",
     icon: ShieldCheck,
   },
   {
-    name: "Deployment Agent",
-    description: "Prepare production deployment",
+    name: "DevOps Agent",
+    description: "Verify and package the release",
     icon: Rocket,
   },
 ];
@@ -126,21 +132,24 @@ function SelectField({
 export default function NewProject() {
   const navigate = useNavigate();
 
-  const [workflowMode, setWorkflowMode] = useState<WorkflowMode>("FULL_STACK");
-  const [projectName, setProjectName] = useState("");
+  const [workflowMode, setWorkflowMode] = useState<WorkflowMode | "AGENTS">("AGENTS");
+  const [ai,setAi] = useState(false);
+  const location = useLocation();
+  const [projectName, setProjectName] = useState<string>(location.state?.name ?? "");
   const [description, setDescription] = useState("");
   const [projectType, setProjectType] = useState(projectTypes[0]);
   const [frontend, setFrontend] = useState(frontendOptions[0]);
   const [backend, setBackend] = useState(backendOptions[0]);
   const [database, setDatabase] = useState(databaseOptions[0]);
 
-  const [savedDraft, setSavedDraft] = useState<{ id: string; name: string; description: string }>();
+  const [savedDraft, setSavedDraft] = useState<{ id: string; name: string; description: string; mode:string }>();
   const [generated, setGenerated] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState("");
 
+  const versioned=workflowMode==="STUDIO" || workflowMode==="AGENTS";
   const canGenerate =
-    projectName.trim().length > 2 &&
+    (versioned || projectName.trim().length > 2) &&
     description.trim().length > 10;
 
   const handleGenerate = async () => {
@@ -152,22 +161,22 @@ export default function NewProject() {
     setError("");
 
     try {
-      const name = projectName.trim();
+      const name = projectName.trim() || description.trim().replace(/^(build|create|make|design) (an? )?/i,"").split(/ with | for |[.,]/i)[0].slice(0,60) || "My application";
       const requirements = description.trim();
-      const retry = savedDraft?.name === name && savedDraft.description === requirements;
-      const project = retry ? savedDraft : await createProject({ name, description: requirements });
+      const retry = savedDraft?.mode === workflowMode && savedDraft?.name === name && savedDraft.description === requirements;
+      const project = retry ? savedDraft : await createProject({ name, description: requirements, studio:versioned });
 
-      setSavedDraft({ id: project.id, name, description: requirements });
+      setSavedDraft({ id: project.id, name, description: requirements, mode:workflowMode });
       sessionStorage.setItem("solaraith_selected_project_id", project.id);
 
-      if (!retry || (await getWorkflows(project.id)).length === 0) {
+      if (versioned) {
+        await submitBuild(project.id,requirements,null,null,workflowMode==="STUDIO" && ai,workflowMode==="AGENTS"?"AGENTS":"RULES");
+      } else if (!retry || (await getWorkflows(project.id)).length === 0) {
         await createWorkflow(project.id, workflowMode);
       }
       setGenerated(true);
 
-      setTimeout(() => {
-        navigate("/dashboard/project");
-      }, 900);
+      navigate("/dashboard/project");
     } catch (err) {
       const message =
         err instanceof Error
@@ -279,11 +288,11 @@ export default function NewProject() {
                 {/* Project Name */}
                 <div>
                   <label className="mb-2 block text-xs font-medium text-[var(--foreground-secondary)]">
-                    Project Name
+                    Project Name {versioned && "(optional)"}
                   </label>
 
                   <input
-                    value={projectName}
+                    maxLength={150} aria-label="Project name" value={projectName}
                     onChange={(e) => {
                       setProjectName(e.target.value);
                       setError("");
@@ -306,7 +315,7 @@ export default function NewProject() {
                   </div>
 
                   <textarea
-                    value={description}
+                    maxLength={6000} aria-label="Application requirements" value={description}
                     onChange={(e) => {
                       setDescription(e.target.value);
                       setError("");
@@ -337,23 +346,30 @@ export default function NewProject() {
                 </div>
 
                 {/* Project Type */}
-                <SelectField
+                {workflowMode==="FULL_STACK" && <SelectField
                   label="Project Type"
                   value={projectType}
                   options={projectTypes}
                   onChange={setProjectType}
-                />
+                />}
               </div>
             </div>
 
             <div className="mt-7">
               <label htmlFor="new-project-workflow-mode" className="block text-sm font-semibold">Workflow mode</label>
               <select id="new-project-workflow-mode" value={workflowMode} disabled={isGenerating || generated}
-                onChange={event => setWorkflowMode(event.target.value === "FRONTEND_FIRST" ? "FRONTEND_FIRST" : "FULL_STACK")}
+                onChange={event => setWorkflowMode(event.target.value as WorkflowMode | "AGENTS")}
                 className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-sm">
+                <option value="AGENTS">AI Agent Development · recommended</option>
+                <option value="STUDIO">Rule-Based Studio · versioned</option>
                 <option value="FULL_STACK">Full-stack application</option>
-                <option value="FRONTEND_FIRST">Website</option>
+                <option value="FRONTEND_FIRST">Website · legacy</option>
               </select>
+              {workflowMode==="AGENTS" && <p className="mt-3 text-sm">The Frontend Agent writes React source from the team’s requirements and design. Browser-only builds include testing, review, version history and ZIP delivery. Remote work requires approval.</p>}
+              {workflowMode==="STUDIO" && <div className="mt-4 space-y-2 text-sm">
+                <p>Build with local rules and browser demo data. For custom records, try “Track exhibits with artist, title and gallery”.</p>
+                <label><input type="checkbox" checked={ai} onChange={e=>setAi(e.target.checked)}/> AI-assisted planning · source remains deterministic</label>
+              </div>}
               {workflowMode === "FRONTEND_FIRST" && (
                 <p className="mt-2 text-sm text-[var(--muted-foreground)]">
                   React and TypeScript website with browser-local data. Backend and database implementation are deferred.
@@ -444,7 +460,7 @@ export default function NewProject() {
                   ? "Project and Workflow Created"
                   : isGenerating
                     ? "Creating Project..."
-                    : workflowMode === "FRONTEND_FIRST" ? "Create Website Workflow" : "Generate Project"}
+                    : versioned ? "Build application" : workflowMode === "FRONTEND_FIRST" ? "Create Website Workflow" : "Generate Project"}
 
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </button>
@@ -458,8 +474,7 @@ export default function NewProject() {
 
               {!canGenerate && (
                 <p className="mt-3 text-center text-[10px] text-[var(--subtle-foreground)]">
-                  Enter a project name and a detailed description to
-                  continue.
+                  Describe the application in at least 11 characters.
                 </p>
               )}
             </div>
@@ -475,11 +490,11 @@ export default function NewProject() {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-semibold">
-                  AI Engineering Team
+                  Workflow overview
                 </h2>
 
                 <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  {agents.length} specialized agents
+                  {workflowMode==="STUDIO" ? "Local build and validation" : "Engineering stages"}
                 </p>
               </div>
 
@@ -489,7 +504,7 @@ export default function NewProject() {
             </div>
 
             <div className="mt-6 space-y-2">
-              {agents.map((agent, index) => {
+              {(workflowMode==="STUDIO" ? [agents[0],agents[1],{name:"React application",description:"Pages, actions and local storage",icon:Code2},{name:"Validation",description:"TypeScript, build and regression tests",icon:TestTube2},{name:"Delivery",description:"Sandbox preview and verified ZIP",icon:Rocket}] : agents).map((agent, index) => {
                 const Icon = agent.icon;
 
                 return (
@@ -517,7 +532,7 @@ export default function NewProject() {
                       </p>
 
                       <p className="mt-0.5 truncate text-[10px] text-[var(--muted-foreground)]">
-                        {agent.description}
+                        {workflowMode==="AGENTS" && [3,4].includes(index)?"Deferred for browser-only applications":agent.description}
                       </p>
                     </div>
 
@@ -544,8 +559,7 @@ export default function NewProject() {
               </div>
 
               <p className="mt-2 text-[10px] leading-5 text-[var(--muted-foreground)]">
-                Agents analyze, build, validate, review, secure, and
-                prepare your application for deployment.
+                Follow execution in your project workspace. Only completed builds become available as versions.
               </p>
             </div>
           </motion.aside>
@@ -571,7 +585,7 @@ export default function NewProject() {
                   </p>
 
                   <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                    Requirement Agent is analyzing your project.
+                    Open the workspace for execution status.
                   </p>
                 </div>
               </div>

@@ -22,3 +22,6 @@ coverage/
 *.sql.gz
 *.sqlite
 *.sqlite3
+
+# Locally packaged releases and verification evidence
+/solaraith-delivery/

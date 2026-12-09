@@ -10,6 +10,7 @@ public class ProjectCreateRequest {
     private String name;
 
     private String description;
+    public boolean studio;
 
     public ProjectCreateRequest() {
     }

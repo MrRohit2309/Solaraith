@@ -283,6 +283,60 @@ class GenerationProviderTest {
     }
 
     @Test
+    void gemini503AppliesExponentialBackoffAndPreservesLedgerAcrossFreshRecoveryAuthorization() throws Exception {
+        var env = geminiConfiguration()
+                .withProperty("app.generation.remote.allowed-workflows", "")
+                .withProperty("app.generation.remote.gemini-daily-remaining", "5")
+                .withProperty("app.generation.capabilities.website.provider", "openai-compatible")
+                .withProperty("app.generation.capabilities.website.context", "12000")
+                .withProperty("app.generation.capabilities.website.max-output", "8192")
+                .withProperty("app.generation.remote.max-requests", "4")
+                .withProperty("app.generation.remote.max-tokens", "80768");
+        var clock = new java.util.concurrent.atomic.AtomicLong();
+        var delays = new java.util.ArrayList<Long>();
+        var limits = new RemoteGenerationLimits(env, clock::get, nanos -> {
+            delays.add(nanos);
+            clock.addAndGet(nanos);
+        });
+        var transport = mock(OpenAiCompatibleGenerationProvider.Transport.class);
+        var unavailable = response(503, "Temporary upstream unavailability");
+        var success = response(200, """
+                {"choices":[{"message":{"content":"{\\"source\\":\\"recovered\\"}"},"finish_reason":"stop"}]}
+                """);
+        when(transport.send(any())).thenReturn(unavailable, unavailable, unavailable, success);
+        var ai = service(env, limits, transport, mock(GenerationProvider.class));
+        Runnable sendApp = () -> limits.withinWorkflow(PROJECT, WORKFLOW,
+                () -> ai.generateArtifact("synthetic", null, FrontendWebsite.APP, GenerationCapability.WEBSITE));
+
+        limits.approveWorkflow(PROJECT, WORKFLOW);
+        assertEquals("TRANSIENT_HTTP_503", assertThrows(AiService.GenerationFailure.class, sendApp::run).category());
+        limits.approveWorkflow(PROJECT, WORKFLOW);
+        assertEquals("TRANSIENT_HTTP_503", assertThrows(AiService.GenerationFailure.class, sendApp::run).category());
+        limits.approveWorkflow(PROJECT, WORKFLOW);
+        assertEquals("BUDGET", assertThrows(AiService.GenerationFailure.class, sendApp::run).category());
+        assertEquals(2, limits.geminiRequestCount());
+
+        // Fresh recovery authorization allows retrying the file within the remaining workflow budget,
+        // while keeping the cumulative request ledger and exponential 503 backoff intact.
+        limits.approveRecovery(PROJECT, WORKFLOW);
+        assertEquals("TRANSIENT_HTTP_503", assertThrows(AiService.GenerationFailure.class, sendApp::run).category());
+        limits.approveWorkflow(PROJECT, WORKFLOW);
+        sendApp.run();
+
+        assertEquals(java.util.List.of(
+                TimeUnit.SECONDS.toNanos(10),
+                TimeUnit.SECONDS.toNanos(20),
+                TimeUnit.SECONDS.toNanos(40)), delays);
+        assertEquals(4, limits.geminiRequestCount());
+
+        // Once max-requests (4) is exhausted, even another recovery authorization cannot bypass the ledger.
+        limits.approveRecovery(PROJECT, WORKFLOW);
+        assertEquals("BUDGET", assertThrows(AiService.GenerationFailure.class, () -> limits.withinWorkflow(PROJECT, WORKFLOW,
+                () -> ai.generateArtifact("synthetic", null, FrontendWebsite.STYLE))).category());
+        verify(transport, times(4)).send(any());
+    }
+
+    @Test
     void websiteFilesUseSeparateOutputCeilingsAndCannotSpendEachOthersRequestAllowance() throws Exception {
         var env = geminiConfiguration()
                 .withProperty("app.generation.remote.gemini-daily-remaining", "4")

@@ -42,17 +42,22 @@ const server = createServer((request, response) => {
     const wait = () => new Promise(resolve => setTimeout(resolve, 50));
     const button = text => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === text);
     await wait();
-    results.eventFlow = document.body.textContent.includes('EventFlow') &&
-      document.querySelectorAll('.event-card').length === 6;
+    // Two stored EventFlow revisions use different card markup and seed categories.
+    const gridRevision = document.body.textContent.includes('Sonic Wave Music Festival');
+    const cards = () => document.querySelectorAll(gridRevision ? 'main .grid > .group' : '.event-card');
+    results.eventFlow = document.body.textContent.includes('EventFlow') && cards().length === 6;
     button('Music')?.click();
     await wait();
-    results.filter = document.querySelectorAll('.event-card').length === 2;
-    button('Register')?.click();
+    results.filter = gridRevision
+      ? cards().length === 1 && cards()[0].textContent.includes('Sonic Wave Music Festival')
+      : cards().length === 2;
+    if (gridRevision) cards()[0]?.click();
+    else button('Register')?.click();
     await wait();
     const form = document.querySelector('form');
     form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await wait();
-    results.form = !!form && document.body.textContent.includes('Please enter your full name.');
+    results.form = !!form && document.body.textContent.includes(gridRevision ? 'Please fill in all fields.' : 'Please enter your full name.');
   ` : '';
   const script = `
     const results = { saved: localStorage.getItem('registration') === 'fixture' };

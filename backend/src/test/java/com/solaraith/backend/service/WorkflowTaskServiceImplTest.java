@@ -84,6 +84,8 @@ class WorkflowTaskServiceImplTest {
                 .thenReturn(Optional.of(project));
         lenient().when(workflowRunRepository.findById(workflowId))
                 .thenReturn(Optional.of(workflowRun));
+        lenient().when(workflowRunRepository.lockCurrentStatus(workflowId))
+                .thenAnswer(invocation -> workflowRun.getStatus().name());
         lenient().when(workflowTaskRepository.findById(taskId))
                 .thenReturn(Optional.of(task));
         lenient().when(workflowTaskRepository.save(task)).thenReturn(task);

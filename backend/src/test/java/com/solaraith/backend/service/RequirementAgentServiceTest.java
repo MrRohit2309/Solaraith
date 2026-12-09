@@ -90,6 +90,21 @@ class RequirementAgentServiceTest {
     }
 
     @Test
+    void studioExecutionUsesBuildPromptWithoutChangingSavedProjectDescription() {
+        when(aiService.generate(any(), org.mockito.ArgumentMatchers.eq(GenerationCapability.REQUIREMENTS)))
+                .thenReturn("Studio requirements");
+
+        assertEquals("Studio requirements",
+                service().executeForStudio(task,"Add a loan history to the existing library."));
+
+        verify(aiService).generate(argThat(prompt ->
+                prompt.contains("Add a loan history to the existing library.")
+                        && !prompt.contains(project.getDescription())),
+                org.mockito.ArgumentMatchers.eq(GenerationCapability.REQUIREMENTS));
+        assertEquals("Students can discover internships and track applications.",project.getDescription());
+    }
+
+    @Test
     void executeRejectsBlankDescriptionWithoutCallingAiService() {
         project.setDescription(" ");
 

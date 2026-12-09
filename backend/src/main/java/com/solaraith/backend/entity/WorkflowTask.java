@@ -29,6 +29,22 @@ public class WorkflowTask {
     @Column(nullable = false, length = 30)
     private TaskStatus status = TaskStatus.WAITING;
 
+    public enum OutcomeReason {
+        BROWSER_ONLY, DEPLOYMENT_DEFERRED, CANCELLED_BY_USER, STAGE_FAILED
+    }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "outcome_reason", length = 40)
+    private OutcomeReason outcomeReason;
+
+    public OutcomeReason getOutcomeReason() { return outcomeReason; }
+
+    public boolean canDefer() {
+        return (stage == TaskStage.BACKEND || stage == TaskStage.DATABASE)
+                && workflowRun != null && (workflowRun.getMode() == WorkflowMode.FRONTEND_FIRST
+                || workflowRun.getMode() == WorkflowMode.STUDIO);
+    }
+
     @OneToMany(mappedBy = "workflowTask", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("timestamp ASC")
     private List<AgentLog> agentLogs = new ArrayList<>();
@@ -93,7 +109,17 @@ public class WorkflowTask {
     }
 
     public void setStatus(TaskStatus status) {
+        if (status == TaskStatus.DEFERRED && !canDefer()) {
+            throw new IllegalArgumentException("Only browser-only backend and database work can be deferred.");
+        }
         this.status = status;
+        outcomeReason = switch (status) {
+            case DEFERRED -> OutcomeReason.BROWSER_ONLY;
+            case CANCELLED -> OutcomeReason.CANCELLED_BY_USER;
+            case FAILED -> OutcomeReason.STAGE_FAILED;
+            case COMPLETED -> stage == TaskStage.DEVOPS ? OutcomeReason.DEPLOYMENT_DEFERRED : null;
+            default -> null;
+        };
     }
 
     public List<AgentLog> getAgentLogs() {

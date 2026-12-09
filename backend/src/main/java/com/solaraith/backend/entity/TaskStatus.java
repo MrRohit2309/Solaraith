@@ -4,5 +4,7 @@ public enum TaskStatus {
     WAITING,
     RUNNING,
     COMPLETED,
-    FAILED
+    FAILED,
+    DEFERRED,
+    CANCELLED
 }

@@ -44,6 +44,11 @@ public class Project {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
+    private Boolean studio;
+
+    public boolean isStudio() { return Boolean.TRUE.equals(studio); }
+    public void setStudio(boolean studio) { this.studio = studio; }
+
     public Project() {
     }
 

@@ -28,6 +28,7 @@ const AGENT_ICONS: Record<string, typeof BrainCircuit> = {
 };
 
 export default function AgentCommandCenter() {
+  const online = useDashboardStore(state=>state.isBackendOnline);
   const agents = useDashboardStore((state) => state.agents);
   const activities = useDashboardStore((state) => state.activities);
   const selectedAgent = useDashboardStore((state) => state.selectedAgent);
@@ -41,7 +42,7 @@ export default function AgentCommandCenter() {
   const [commandInput, setCommandInput] = useState("");
   const [selectedTargetAgent, setSelectedTargetAgent] = useState("");
 
-  // Subscribe to simulation loop
+  // Refresh backend task status
   useEffect(() => {
     const unsubscribe = useDashboardStore.getState().startSimulation();
     return () => unsubscribe();
@@ -56,8 +57,9 @@ export default function AgentCommandCenter() {
   };
 
   const getOverallProgress = () => {
-    const total = agents.reduce((acc, curr) => acc + curr.progress, 0);
-    return Math.round(total / agents.length);
+    const applicable = agents.filter(agent => agent.status !== "Deferred");
+    const total = applicable.reduce((acc, curr) => acc + curr.progress, 0);
+    return applicable.length ? Math.round(total / applicable.length) : 0;
   };
 
   return (
@@ -91,8 +93,7 @@ export default function AgentCommandCenter() {
             </h1>
 
             <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)] sm:text-base">
-              Every specialized agent works independently while coordinating
-              with the rest of the engineering pipeline.
+              Eight-stage workflow status for the selected project. Versioned application builds have their own execution log in Projects.
             </p>
           </div>
 
@@ -101,12 +102,12 @@ export default function AgentCommandCenter() {
             <div className="flex items-center gap-2 rounded-xl border border-emerald-400/15 bg-emerald-400/[0.06] px-4 py-2.5">
               <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
               <span className="text-xs font-semibold text-emerald-500">
-                System Online
+                {online ? "API connected" : "API not connected"}
               </span>
             </div>
 
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-xs font-medium text-[var(--muted-foreground)]">
-              {agents.filter(a => a.status !== "Waiting" && a.status !== "Completed").length} Agents Active
+              {agents.filter(a => a.status === "Running").length} Agents Active
             </div>
           </div>
         </motion.div>
@@ -139,7 +140,7 @@ export default function AgentCommandCenter() {
 
               <div className="flex items-center gap-2 text-[10px] text-[var(--muted-foreground)]">
                 <Activity className="h-3.5 w-3.5 text-cyan-500" />
-                Processing project
+                {agents.some(agent=>agent.status==="Running") ? "Processing project" : "No running agents"}
               </div>
             </div>
 
@@ -228,7 +229,7 @@ export default function AgentCommandCenter() {
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-indigo-400 font-bold">$</span>
                     <input
                       type="text"
-                      placeholder="Type action command (e.g. Run all tests)..."
+                      placeholder="Label a read-only status check…"
                       value={commandInput}
                       onChange={(e) => setCommandInput(e.target.value)}
                       disabled={isExecutingCommand}
@@ -274,7 +275,7 @@ export default function AgentCommandCenter() {
                     "
                   >
                     <Zap className="h-3.5 w-3.5" />
-                    Execute
+                    Show status
                   </button>
                 </div>
               </form>
@@ -283,10 +284,10 @@ export default function AgentCommandCenter() {
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 <span className="text-[10px] uppercase tracking-wider text-[var(--subtle-foreground)]">Suggested:</span>
                 {[
-                  { text: "Run all tests", agent: "testing" },
-                  { text: "Explain current architecture", agent: "architecture" },
-                  { text: "Review backend security", agent: "security" },
-                  { text: "Deploy latest build", agent: "deployment" }
+                  { text: "Testing status", agent: "testing" },
+                  { text: "Architecture status", agent: "architecture" },
+                  { text: "Code review status", agent: "code_review" },
+                  { text: "Packaging status", agent: "devops" }
                 ].map((s) => (
                   <button
                     key={s.text}
@@ -322,7 +323,7 @@ export default function AgentCommandCenter() {
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {agents.map((agent, index) => {
                 const Icon = AGENT_ICONS[agent.id] || BrainCircuit;
-                const isActive = agent.status !== "Waiting" && agent.status !== "Completed" && agent.status !== "Passed" && agent.status !== "Deployed";
+                const isActive = agent.status === "Running";
 
                 return (
                   <motion.article
@@ -412,7 +413,7 @@ export default function AgentCommandCenter() {
                   Current Task
                 </p>
                 <p className="mt-2 truncate text-xs font-semibold text-[var(--foreground)]">
-                  {isExecutingCommand ? "Executing User Console Script" : "Building Application"}
+                  {agents.find(agent=>agent.status==="Running")?.currentTask ?? "No active task"}
                 </p>
               </div>
 
@@ -505,7 +506,7 @@ export default function AgentCommandCenter() {
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
 
               <span className="text-[10px] text-[var(--muted-foreground)] font-medium">
-                Agents coordinating normally
+                {online ? "Showing saved task status" : "Task status unavailable"}
               </span>
             </div>
           </motion.aside>
@@ -611,7 +612,7 @@ export default function AgentCommandCenter() {
                   font-semibold
                   text-indigo-400
                 ">
-                  <span className={`h-1.5 w-1.5 rounded-full bg-indigo-400 ${selectedAgent.status !== 'Waiting' && selectedAgent.status !== 'Completed' && selectedAgent.status !== 'Passed' && selectedAgent.status !== 'Deployed' ? 'animate-pulse' : ''}`} />
+                  <span className={`h-1.5 w-1.5 rounded-full bg-indigo-400 ${selectedAgent.status === 'Running' ? 'animate-pulse' : ''}`} />
                   {selectedAgent.status}
                 </span>
               </div>
@@ -627,7 +628,7 @@ export default function AgentCommandCenter() {
                   </p>
                 </div>
 
-                {selectedAgent.status !== "Waiting" && selectedAgent.status !== "Completed" && selectedAgent.status !== "Passed" && selectedAgent.status !== "Deployed" && (
+                {selectedAgent.status === "Running" && (
                   <div>
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-[9px] uppercase tracking-wider text-[var(--subtle-foreground)]">
