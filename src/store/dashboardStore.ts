@@ -1,3 +1,4 @@
+import { reviewSummary } from "../services/studio";
 import { create } from "zustand";
 
 import {
@@ -46,6 +47,7 @@ export interface Project {
 }
 
 export interface DashboardState {
+  reviewUrl: string|null;
   stats: {
     totalProjects: number;
     activeAgentsCount: number;
@@ -305,6 +307,7 @@ export const useDashboardStore = create<DashboardState>(
       successRate: "—",
     },
 
+    reviewUrl:null,
     projects: [],
     agents: [],
     activities: [],
@@ -457,16 +460,23 @@ export const useDashboardStore = create<DashboardState>(
         const selectedId=sessionStorage.getItem("solaraith_selected_project_id");
         const current=projectData.find(item=>item.project.id===selectedId)??projectData[0];
         const scopedTasks=current?.tasks??[];
+        const reviews=current?.workflow?.mode==="STUDIO"
+          ? await reviewSummary(current.project.id,current.workflow.id).catch(()=>[]) : [];
+        const reviewUrl=reviews.length?"/dashboard/project?project="+current.project.id+"&review="+reviews[0].build:null;
         const agents: Agent[] = Object.entries(
           AGENT_CONFIG,
         ).map(([stage, config]) => {
           const latestTask = getLatestTask(scopedTasks, stage);
+          const review=reviews.find(r=>r.stage===stage);
+          const waiting=review?.state==="REVIEW" && review.status==="AWAITING_REVIEW";
+          const reviewedStatus=review?.status==="CANCELLED"&&review.state!=="APPROVED"?"Cancelled":
+            waiting?"Waiting for approval":review?.state==="APPROVED"?"Approved":undefined;
 
           return {
             id: stage.toLowerCase(),
             name: config.name,
             description: current ? current.project.name+" · "+config.description : config.description,
-            status: getAgentStatus(
+            status: reviewedStatus ?? getAgentStatus(
               scopedTasks,
               stage,
             ),
@@ -474,7 +484,7 @@ export const useDashboardStore = create<DashboardState>(
               scopedTasks,
               stage,
             ),
-            currentTask: latestTask
+            currentTask: review ? config.name+" · revision "+review.number+" · "+(reviewedStatus??review.state) : latestTask
               ? getTaskDescription(latestTask)
               : "Waiting for workflow execution",
             lastAction: latestTask
@@ -514,6 +524,7 @@ export const useDashboardStore = create<DashboardState>(
             successRate: "—",
           },
 
+          reviewUrl,
           projects: dashboardProjects,
           agents,
           activities,
@@ -531,6 +542,7 @@ export const useDashboardStore = create<DashboardState>(
           },
           projects: [],
           agents: [],
+          reviewUrl:null,
           activities: [],
           selectedAgent: null,
           isBackendOnline: false,

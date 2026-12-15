@@ -1,0 +1,18 @@
+{
+  "workspacesWithRelease": 1,
+  "decisionCount": 16,
+  "approvedDecisions": 8,
+  "misScopedDecisions": 0,
+  "stageRevisions": 14,
+  "failedRevisions": 2,
+  "invalidRevisionInputs": 0,
+  "typedArtifacts": 13,
+  "invalidTypedLinks": 0,
+  "badArtifactScopeOrHash": 0,
+  "liveQueuedOrRunning": 0,
+  "ledgerRows": 1,
+  "zipSha": "07687964261adaa6fb903d394cb37f9d7fa7053844c0e4180990f5c279f06ca1",
+  "beforeMigrationFingerprint": "f44741dbb9d941bf3a7985e4242cac981d4a106ac4d50d952a5c70ed0dc484e1",
+  "afterMigrationFingerprint": "f44741dbb9d941bf3a7985e4242cac981d4a106ac4d50d952a5c70ed0dc484e1",
+  "fixture": "15 December 2026 synthetic history, three modes, two builds, one seeded ledger scope. Revision metrics cover the published workspace."
+}

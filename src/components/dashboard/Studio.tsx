@@ -1,6 +1,7 @@
+import StageReview from "./StageReview";
 import {useEffect,useState} from "react";
 import {Link} from "react-router-dom";
-import {resumeFrontend,authorizeBuild,cancelBuild,downloadBuild,readBuild,submitBuild,type Build,type Stage} from "../../services/studio";
+import {startReview,resumeFrontend,authorizeBuild,cancelBuild,downloadBuild,readBuild,submitBuild,type Build,type Stage} from "../../services/studio";
 import {getWorkflowTasks} from "../../services/workflowService";
 import type {WorkflowTask} from "../../types/workflow";
 import type {Project} from "../../types/project";
@@ -73,13 +74,13 @@ function Team({project,build}:{project:string;build:Build}) {
 
 function Stages({build}:{build:Build}) {
   const stages:Stage[]=JSON.parse(build.stages);
-  return <details open={!build.number}><summary>{build.status} · {build.generator} · {build.generator.endsWith("Agent Development")?build.attempts:build.attempts+"/"+build.allowance} AI attempts · {build.tokens} reported tokens</summary>
+  return <details open={!build.number}><summary>{build.status} · {build.generator} · {(build.generator.endsWith("Agent Development")||build.generator.startsWith("Interactive"))?build.attempts:build.attempts+"/"+build.allowance} AI attempts · {build.tokens} reported tokens</summary>
     {stages.map((s,i)=><p key={i}><strong>{s.name}</strong> · {s.status} {s.end!==undefined&&" · "+(s.end-s.start)+" ms"} {s.log&&" · "+s.log}</p>)}
     {build.summary&&<p>{build.summary}</p>}
     {build.number && !build.generator.endsWith("Agent Development") && !build.restoredFrom && !stages.some(s=>s.name==="Chrome runtime") && <p>Browser validation was disabled for this build.</p>}
   </details>;
 }
-export default function Studio({project}:{project:Project}) {
+export default function Studio({project,initialReview=""}:{project:Project;initialReview?:string}) {
   const [history,setHistory]=useState<Build[]>([]);
   const [selected,select]=useState("");
   const [prompt,setPrompt]=useState(project.description??"");
@@ -95,10 +96,14 @@ export default function Studio({project}:{project:Project}) {
   const versions=history.filter(b=>b.number!==null);
   const head=versions[0];
   const view=versions.find(b=>b.id===selected)??head;
-  const latest=history[0];
+  const latest=history.find(b=>!b.finished)??history[0];
   const [choice,setChoice]=useState<"AGENTS"|"RULES">();
   const mode=head?(JSON.parse(head.specification??"{}").agentSource?"AGENTS":"RULES"):
     choice??(latest && !latest.generator.endsWith("Agent Development")?"RULES":"AGENTS");
+  const reviewBuild=history.find(b=>b.generator.startsWith("Interactive · "));
+  const [reviewId,selectReview]=useState(initialReview);
+  const review=history.find(b=>b.id===reviewId)??reviewBuild;
+  const continuingReview=!!reviewBuild && (!head || JSON.parse(head.specification??"{}").agentSource);
   const busy=latest&&!latest.finished;
   const latestStages:Stage[]=latest?JSON.parse(latest.stages):[];
   const canRecoverFrontend=Boolean(latest?.finished && !latest.number
@@ -114,14 +119,15 @@ export default function Studio({project}:{project:Project}) {
       if(controller.signal.aborted)return;
       setHistory(rows);setLoading(false);
       if(rows.some(b=>b.number!==null))setPrompt(p=>p===project.description?"":p);
-      if(rows[0]&&!rows[0].finished)timer=window.setTimeout(()=>poll(t=>t+1),850);
+      if(rows.some(b=>!b.finished))timer=window.setTimeout(()=>poll(t=>t+1),850);
     }).catch(e=>{if(!controller.signal.aborted){setError(message(e));setLoading(false)}});
     return ()=>{controller.abort();window.clearTimeout(timer)};
   },[project.id,project.description,tick]);
   async function submit(restore?:string) {
     setPending(true);setError("");
     try {
-      await submitBuild(project.id,prompt.trim(),head?.id??null,restore??null,!restore&&mode==="RULES"&&ai,mode);
+      if(!restore&&continuingReview){await startReview(project.id,prompt.trim(),head?.id??null);selectReview("")}
+      else await submitBuild(project.id,prompt.trim(),head?.id??null,restore??null,!restore&&mode==="RULES"&&ai,mode);
       setRemoteConsent(false);
       select("");showSource(false);setPrompt("");
     } catch(e){setError(message(e))}
@@ -146,19 +152,20 @@ export default function Studio({project}:{project:Project}) {
       {spec?.agentSource&&<><p>{spec.criteria.join(" · ")}</p><p>{spec.modules.join(" · ")}</p>
         <p>{spec.limitations.join(" ")}</p><p>{Object.values(spec.review).join(" · ")}</p></>}
       {spec&&!spec.agentSource&&<><p>Features · {[...spec.modules,...spec.collections.map((c:{name:string})=>c.name)].join(", ")}</p><p>{spec.limitations.join(" ")}</p></>}
-      {mode==="RULES"&&<p>Check the feature list against your request. The local planner supports common workflows and editable collections. Custom integrations and unrecognized features require further development.</p>}
+      {!continuingReview&&mode==="RULES"&&<p>Check the feature list against your request. The local planner supports common workflows and editable collections. Custom integrations and unrecognized features require further development.</p>}
       <p>Remote AI workflows require explicit approval for their exact project and workflow IDs before execution.</p>
     </details>
+    {review&&<StageReview key={review.id} project={project.id} build={review} onChange={()=>poll(t=>t+1)}/>}
     <section><h2>{head?"Modify application":"Build application"}</h2>
       {view&&view.id!==head.id&&<p>Viewing {label(view)}. Changes apply to {label(head)}. Restore the selected version to continue from it.</p>}
       <textarea aria-label="Change request" value={prompt} maxLength={6000} disabled={!!busy||pending} onChange={e=>setPrompt(e.target.value)}
         placeholder="Change the theme to dark blue, or add a collection with custom fields…"/>
       <div className="tools">
         <button className="primary" disabled={loading||!!busy||pending||!prompt.trim()} onClick={()=>submit()}>{head?"Submit changes":"Build now"}</button>
-        {!head&&!busy&&<select aria-label="Generation mode" value={mode} onChange={e=>setChoice(e.target.value as "AGENTS"|"RULES")}>
+        {!head&&!busy&&!continuingReview&&<select aria-label="Generation mode" value={mode} onChange={e=>setChoice(e.target.value as "AGENTS"|"RULES")}>
           <option value="AGENTS">AI Agent Development</option><option value="RULES">Rule-Based Studio</option></select>}
-        {mode==="RULES"&&<label><input checked={ai} onChange={e=>setAi(e.target.checked)} type="checkbox"/> AI-assisted planning · deterministic source</label>}
-        {busy&&<button onClick={()=>cancelBuild(project.id,latest.id).then(()=>poll(t=>t+1)).catch(e=>setError(message(e)))}>Cancel build</button>}
+        {!continuingReview&&mode==="RULES"&&<label><input checked={ai} onChange={e=>setAi(e.target.checked)} type="checkbox"/> AI-assisted planning · deterministic source</label>}
+        {busy&&!latest.generator.startsWith("Interactive")&&<button onClick={()=>cancelBuild(project.id,latest.id).then(()=>poll(t=>t+1)).catch(e=>setError(message(e)))}>Cancel build</button>}
         {latest?.finished&&!latest.number&&<button onClick={()=>{setPrompt(latest.prompt);setAi(latest.generator==="AI specification")}}>Reuse request</button>}
       </div>
       {canRecoverFrontend &&
@@ -174,7 +181,7 @@ export default function Studio({project}:{project:Project}) {
           Authorize remote AI and start
         </button>
       </div>}
-      {latest?.workflowRunId&&<Team key={latest.id} project={project.id} build={latest}/>}
+      {latest?.workflowRunId&&!latest.generator.startsWith("Interactive")&&<Team key={latest.id} project={project.id} build={latest}/>}
       {latest&&<Stages build={latest}/>}
       {error&&<p role="alert">{error} <button onClick={()=>{setError("");poll(t=>t+1)}}>Refresh</button></p>}
     </section>
@@ -199,6 +206,7 @@ export default function Studio({project}:{project:Project}) {
     </section>}
     <h2>Version history and attempts</h2>
     {history.map(b=><section key={b.id}><div className="tools"><strong>{b.number?label(b):b.status}</strong><span>{new Date(b.created).toLocaleString()}</span>
+      {b.generator.startsWith("Interactive")&&<button onClick={()=>selectReview(b.id)}>Inspect reviews</button>}
       {b.number&&<><button onClick={()=>{select(b.id);document.querySelector(".studio section:nth-of-type(2)")?.scrollIntoView()}}>Inspect</button><button onClick={()=>download(b)}>Download {label(b)}</button></>}</div>
       <p>{b.prompt}</p><Stages build={b}/></section>)}
   </main>;

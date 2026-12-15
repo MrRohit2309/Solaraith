@@ -33,6 +33,8 @@ class StudioWorkflowExecutionService {
     StudioCompiler.Result execute(UUID owner, UUID project, UUID workflowId, ApplicationBuild build,
             ObjectNode input, Function<ObjectNode,JsonNode> planner, BiConsumer<String,String> progress)
             throws java.io.IOException, InterruptedException {
+        if (build.generator != null && build.generator.startsWith("Interactive"))
+            throw new IllegalStateException("Interactive builds execute one approved dispatch at a time.");
         var scope=new AgentArtifactStore.Scope(owner,project,build.id,workflowId);
         var context=context(input);
 

@@ -24,6 +24,11 @@ public class ProjectController {
         this.projectService = projectService;
     }
 
+    @GetMapping("/review-availability")
+    public java.util.Map<String,Boolean> reviewAvailability(@org.springframework.beans.factory.annotation.Value("${app.studio.review.enabled:false}") boolean enabled) {
+        return java.util.Map.of("enabled",enabled);
+    }
+
     @PostMapping
     public ResponseEntity<ProjectResponse> createProject(
             @Valid @RequestBody ProjectCreateRequest request,

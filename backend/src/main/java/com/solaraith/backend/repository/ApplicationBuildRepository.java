@@ -50,6 +50,6 @@ public interface ApplicationBuildRepository extends JpaRepository<ApplicationBui
     @Query("select b from ApplicationBuild b where b.project.id = :projectId and b.id = :id")
     Optional<ApplicationBuild> lockForCancellation(UUID projectId, UUID id);
 
-    @Query("select b.id from ApplicationBuild b where b.finished is null and b.status <> 'PREPARED'")
+    @Query("select b.id from ApplicationBuild b where b.finished is null and b.status <> 'PREPARED' and (b.generator is null or b.generator not like 'Interactive%')")
     List<UUID> unfinished();
 }

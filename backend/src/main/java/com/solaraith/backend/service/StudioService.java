@@ -174,7 +174,7 @@ public class StudioService {
         Recovery prepared=tx.execute(status->{
             var p=projects.lockOwned(project,user).orElseThrow(StudioService::missing);
             if(!orchestrationEnabled())
-                throw new IllegalStateException("AI Agent Development requires Studio orchestration.");
+                throw new DuplicateResourceException("AI Frontend recovery requires automatic Studio orchestration. Interactive runs use stage review.");
             var scope=builds.findCancellationScopeById(id).filter(row->project.equals(row.getProjectId()))
                     .orElseThrow(StudioService::missing);
             UUID workflowId=scope.getWorkflowRunId();
@@ -233,6 +233,7 @@ public class StudioService {
             UUID workflowId=scope.getWorkflowRunId();
             if(workflowId!=null) workflow.lockForUpdate(workflowId);
             var b=builds.lockForCancellation(project,id).orElseThrow(StudioService::missing);
+            if(b.generator != null && b.generator.startsWith("Interactive")) throw new DuplicateResourceException("Use the review workspace to cancel.");
             if(!b.active()) throw new DuplicateResourceException("Already finished.");
             if(workflowId!=null) limits.revokeWorkflow(project,workflowId);
             finishFailure(b,"CANCELLED","Cancelled by user.");

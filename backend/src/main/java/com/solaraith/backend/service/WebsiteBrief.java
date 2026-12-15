@@ -53,8 +53,11 @@ final class WebsiteBrief {
         private int attempts,input,output;
         private boolean missingInput,missingOutput;
         final Set<String> paths=new LinkedHashSet<>();
-        Meter(ApplicationBuild build) {this.build=build;}
+        private final Runnable beforeAttempt;
+        Meter(ApplicationBuild build) {this(build,()->{});}
+        Meter(ApplicationBuild build,Runnable beforeAttempt) {this.build=build;this.beforeAttempt=beforeAttempt;}
         void onAttempt(AiService.Inference inference,String path) {
+            beforeAttempt.run();
             attempts++;
             build.attempts++;
             provider=inference.provider();

@@ -152,6 +152,14 @@ public class WorkflowStageExecutionService {
         return frontendAgentService.website(task,brief,artifacts);
     }
 
+    java.util.Map<String,String> reviewedWebsite(WorkflowTask task,String brief) {
+        return frontendAgentService.reviewedWebsite(task,brief,artifacts);
+    }
+
+    WebsitePreview validateCandidate(java.util.Map<String,String> files) {
+        return FrontendWebsite.buildIsolated(files,artifacts.websiteTooling(),null);
+    }
+
     WebsitePreview testWebsite(WorkflowTask task,java.util.Map<String,String> files,String criteria) {
         return testingAgentService.website(task,files,artifacts.websiteTooling(),criteria);
     }

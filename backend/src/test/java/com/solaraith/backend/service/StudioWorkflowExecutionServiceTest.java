@@ -82,6 +82,14 @@ class StudioWorkflowExecutionServiceTest {
         verify(workflow,never()).finishStage(runId,TaskStage.DEVOPS,TaskStatus.COMPLETED);
     }
 
+    @Test void legacyWorkerRejectsReviewBuildBeforeAnyAgentOrCompilerCall() throws Exception {
+        var fixture=fixture();
+        fixture.build().generator=StageReviewService.PREFIX+"AI agents";
+        assertThrows(IllegalStateException.class,()->service.execute(owner,projectId,runId,fixture.build(),
+                fixture.input(), ignored->fixture.spec(), (step,log)->{}));
+        verifyNoInteractions(workflow,agents,artifacts,compiler);
+    }
+
     @Test void compilerFailureStopsBeforeTestReviewAndDeliveryAgents() throws Exception {
         var fixture=fixture();
         when(compiler.plan(fixture.input())).thenReturn(fixture.spec());

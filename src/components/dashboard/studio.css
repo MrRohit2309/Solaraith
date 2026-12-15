@@ -27,3 +27,9 @@
 .studio .agent-grid [data-state=COMPLETED] { box-shadow:inset 3px 0 #239b77 }
 .studio .agent-grid [data-state=FAILED] { box-shadow:inset 3px 0 #dc526c }
 .studio .agent-grid [data-state=DEFERRED] { border-style:dashed }
+
+.stage-review .review-stages {display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.4rem;list-style:none;padding:0}
+.stage-review .review-stages button {width:100%;text-align:left;text-transform:capitalize}
+.stage-review button[aria-pressed="true"] {outline:2px solid currentColor}
+.stage-review pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto}
+.stage-review h3,.stage-review summary {text-transform:capitalize}

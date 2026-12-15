@@ -1,4 +1,4 @@
-import {submitBuild} from "../../services/studio";
+import {startReview,reviewAvailable,submitBuild} from "../../services/studio";
 import type { WorkflowMode } from "../../types/workflow";
 import { motion } from "framer-motion";
 import {
@@ -17,7 +17,7 @@ import {
   TestTube2,
   WandSparkles,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createWorkflow, getWorkflows } from "../../services/workflowService";
 import { createProject } from "../../services/projectService";
@@ -132,7 +132,7 @@ function SelectField({
 export default function NewProject() {
   const navigate = useNavigate();
 
-  const [workflowMode, setWorkflowMode] = useState<WorkflowMode | "AGENTS">("AGENTS");
+  const [workflowMode, setWorkflowMode] = useState<WorkflowMode | "AGENTS" | "REVIEW">("AGENTS");
   const [ai,setAi] = useState(false);
   const location = useLocation();
   const [projectName, setProjectName] = useState<string>(location.state?.name ?? "");
@@ -147,7 +147,15 @@ export default function NewProject() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState("");
 
-  const versioned=workflowMode==="STUDIO" || workflowMode==="AGENTS";
+  const [reviews,setReviews]=useState(false);
+  useEffect(()=>{
+    const controller=new AbortController();
+    reviewAvailable(controller.signal).then(available=>{
+      if(available&&!controller.signal.aborted){setReviews(true);setWorkflowMode(mode=>mode==="AGENTS"?"REVIEW":mode)}
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[]);
+  const versioned=workflowMode==="REVIEW" || workflowMode==="STUDIO" || workflowMode==="AGENTS";
   const canGenerate =
     (versioned || projectName.trim().length > 2) &&
     description.trim().length > 10;
@@ -169,7 +177,9 @@ export default function NewProject() {
       setSavedDraft({ id: project.id, name, description: requirements, mode:workflowMode });
       sessionStorage.setItem("solaraith_selected_project_id", project.id);
 
-      if (versioned) {
+      if (workflowMode==="REVIEW") {
+        await startReview(project.id,requirements);
+      } else if (workflowMode==="STUDIO" || workflowMode==="AGENTS") {
         await submitBuild(project.id,requirements,null,null,workflowMode==="STUDIO" && ai,workflowMode==="AGENTS"?"AGENTS":"RULES");
       } else if (!retry || (await getWorkflows(project.id)).length === 0) {
         await createWorkflow(project.id, workflowMode);
@@ -358,13 +368,15 @@ export default function NewProject() {
             <div className="mt-7">
               <label htmlFor="new-project-workflow-mode" className="block text-sm font-semibold">Workflow mode</label>
               <select id="new-project-workflow-mode" value={workflowMode} disabled={isGenerating || generated}
-                onChange={event => setWorkflowMode(event.target.value as WorkflowMode | "AGENTS")}
+                onChange={event => setWorkflowMode(event.target.value as WorkflowMode | "AGENTS" | "REVIEW")}
                 className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-sm">
-                <option value="AGENTS">AI Agent Development · recommended</option>
+                {reviews&&<option value="REVIEW">Interactive eight-agent development</option>}
+                <option value="AGENTS">AI Agent Development · automatic</option>
                 <option value="STUDIO">Rule-Based Studio · versioned</option>
                 <option value="FULL_STACK">Full-stack application</option>
                 <option value="FRONTEND_FIRST">Website · legacy</option>
               </select>
+              {workflowMode==="REVIEW" && <p>Review each browser application stage before the next agent starts.</p>}
               {workflowMode==="AGENTS" && <p className="mt-3 text-sm">The Frontend Agent writes React source from the team’s requirements and design. Browser-only builds include testing, review, version history and ZIP delivery. Remote work requires approval.</p>}
               {workflowMode==="STUDIO" && <div className="mt-4 space-y-2 text-sm">
                 <p>Build with local rules and browser demo data. For custom records, try “Track exhibits with artist, title and gallery”.</p>

@@ -38,6 +38,11 @@ class AgentArtifactStore {
 
     @Transactional
     public Ref append(Scope s, UUID task, Entry entry) {
+        return append(s, task, entry, null);
+    }
+
+    @Transactional
+    public Ref append(Scope s, UUID task, Entry entry, UUID revision) {
         var type = entry.type();
         var ids = db.queryForList("SELECT t.id " + SCOPE + """
                 AND t.id=? AND t.stage=? AND t.status=? AND w.status='RUNNING'
@@ -49,17 +54,22 @@ class AgentArtifactStore {
         verifyInputs(s, entry, new HashMap<>());
         var content = encode(entry.output());
         var ref = new Ref(UUID.randomUUID(), type, sha256(content));
-        db.update("""
+        String revisionColumn = revision == null ? "" : ",stage_revision_id";
+        String revisionValue = revision == null ? "" : ",?";
+        String insert = """
                 INSERT INTO workflow_agent_artifacts
                 (id,build_id,workflow_run_id,task_id,producing_agent,artifact_type,schema_version,
                  inputs,output_content,output_sha256,generation_method,validation_result,
-                 started_at,finished_at,diagnostic,ai_usage)
-                VALUES (?,?,?,?,?,?,?,?::jsonb,?,?,?,?,?,?,?,?::jsonb)
-                """, ref.id(), s.build(), s.workflow(), task, type.producer.name(), type.file, VERSION,
+                 started_at,finished_at,diagnostic,ai_usage%s)
+                VALUES (?,?,?,?,?,?,?,?::jsonb,?,?,?,?,?,?,?,?::jsonb%s)
+                """.formatted(revisionColumn, revisionValue);
+        var args = new ArrayList<Object>(Arrays.asList(ref.id(), s.build(), s.workflow(), task, type.producer.name(), type.file, VERSION,
                 encode(entry.inputs()), content, ref.sha256(), entry.method().name(), entry.validation().name(),
                 Timestamp.from(entry.started()), Timestamp.from(entry.finished()),
                 entry.diagnostic() == null ? null : entry.diagnostic().name(),
-                entry.usage() == null ? null : encode(entry.usage()));
+                entry.usage() == null ? null : encode(entry.usage())));
+        if (revision != null) args.add(revision);
+        db.update(insert,args.toArray());
         return ref;
     }
 

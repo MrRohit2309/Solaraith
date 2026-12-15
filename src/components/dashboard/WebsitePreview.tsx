@@ -4,13 +4,13 @@ import { getWorkflowWebsitePreview, type WebsitePreviewBundle } from "../../serv
 
 import { makeWebsitePreviewDocument, STORAGE_LIMIT, STORAGE_MESSAGE } from "./websitePreviewDocument";
 
-export default function WebsitePreview({ projectId, workflowId, studio=false }: { projectId: string; workflowId: string; studio?:boolean }) {
+export default function WebsitePreview({ projectId, workflowId, studio=false, candidatePath }: { projectId: string; workflowId: string; studio?:boolean; candidatePath?:string }) {
   const iframe = useRef<HTMLIFrameElement>(null);
   const [document, setDocument] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const storageKey = studio ? "solaraith.studio.v1:"+projectId : `solaraith.website-preview.v1:${projectId}:${workflowId}`;
+    const storageKey = studio ? (candidatePath?"solaraith.candidate.v1:":"solaraith.studio.v1:")+projectId : `solaraith.website-preview.v1:${projectId}:${workflowId}`;
     const controller = new AbortController();
     function savePreviewStorage(event: MessageEvent) {
       if (event.origin !== "null" || event.source !== iframe.current?.contentWindow) return;
@@ -28,7 +28,7 @@ export default function WebsitePreview({ projectId, workflowId, studio=false }: 
       }
     }
     window.addEventListener("message", savePreviewStorage);
-    void (studio ? readBuild<WebsitePreviewBundle>(projectId,"/"+workflowId+"/preview",controller.signal) : getWorkflowWebsitePreview(projectId, workflowId, controller.signal))
+    void (studio ? readBuild<WebsitePreviewBundle>(projectId,candidatePath??"/"+workflowId+"/preview",controller.signal) : getWorkflowWebsitePreview(projectId, workflowId, controller.signal))
       .then(bundle => {
         if (controller.signal.aborted) return;
         let saved = "[]";
@@ -49,7 +49,7 @@ export default function WebsitePreview({ projectId, workflowId, studio=false }: 
       controller.abort();
       window.removeEventListener("message", savePreviewStorage);
     };
-  }, [projectId, workflowId, studio]);
+  }, [projectId, workflowId, studio,candidatePath]);
 
   if (error) return <p role="alert" className="mt-3 text-sm text-red-500">{error}</p>;
   if (!document) return <p role="status" className="mt-3 text-sm">Loading website preview…</p>;
@@ -58,7 +58,7 @@ export default function WebsitePreview({ projectId, workflowId, studio=false }: 
       <p className="mt-3 text-sm text-[var(--muted-foreground)]">
         Demo data is stored in this browser. Backend and database implementation are deferred.
       </p>
-      <iframe ref={iframe} title="Generated website preview" sandbox="allow-scripts"
+      <iframe data-candidate-path={candidatePath} ref={iframe} title="Generated website preview" sandbox="allow-scripts"
         referrerPolicy="no-referrer" srcDoc={document}
         className="mt-3 h-[70vh] min-h-96 w-full rounded-lg border border-[var(--border)] bg-white" />
     </>

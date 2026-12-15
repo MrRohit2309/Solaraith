@@ -28,6 +28,7 @@ const AGENT_ICONS: Record<string, typeof BrainCircuit> = {
 };
 
 export default function AgentCommandCenter() {
+  const reviewUrl=useDashboardStore(state=>state.reviewUrl);
   const online = useDashboardStore(state=>state.isBackendOnline);
   const agents = useDashboardStore((state) => state.agents);
   const activities = useDashboardStore((state) => state.activities);
@@ -133,14 +134,14 @@ export default function AgentCommandCenter() {
                     Solaraith Engineering Core
                   </h2>
                   <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-                    Autonomous software development pipeline
+                    {reviewUrl?"Interactive stage reviews":"Engineering workflow"}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 text-[10px] text-[var(--muted-foreground)]">
                 <Activity className="h-3.5 w-3.5 text-cyan-500" />
-                {agents.some(agent=>agent.status==="Running") ? "Processing project" : "No running agents"}
+                {agents.some(agent=>agent.status==="Running") ? "Processing project" : agents.some(agent=>agent.status==="Waiting for approval")?"Waiting for approval":"No running agents"}
               </div>
             </div>
 
@@ -515,7 +516,7 @@ export default function AgentCommandCenter() {
         {/* Footer actions */}
         <div className="mt-8 flex justify-end">
           <Link
-            to="/dashboard/project"
+            to={reviewUrl??"/dashboard/project"}
             className="
               group
               inline-flex
@@ -538,7 +539,7 @@ export default function AgentCommandCenter() {
               hover:shadow-[0_0_35px_rgba(99,102,241,0.35)]
             "
           >
-            View Project Overview
+            {reviewUrl?"Open stage review":"View Project Overview"}
             <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
           </Link>
         </div>

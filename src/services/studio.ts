@@ -44,3 +44,19 @@ export async function downloadBuild(project:string,name:string,version:Build) {
   a.click();
   window.setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
+
+export async function startReview(project:string,prompt:string,parent:string|null=null):Promise<Submission> {
+  return (await request(project,"/reviews",{prompt,parent})).json();
+}
+export async function reviewDecision(project:string,path:string,body:object) {
+  return (await request(project,path,body)).json();
+}
+export async function reviewAvailable(signal:AbortSignal):Promise<boolean> {
+  const response=await fetch(API_BASE_URL+"/projects/review-availability",{headers:{Authorization:"Bearer "+getToken()},signal});
+  return response.ok && (await response.json()).enabled===true;
+}
+
+export interface ReviewSummary {build:string;status:string;stage:string;number:number;state:string}
+export function reviewSummary(project:string,workflow:string) {
+  return readBuild<ReviewSummary[]>(project,"/reviews/summary?workflow="+encodeURIComponent(workflow));
+}

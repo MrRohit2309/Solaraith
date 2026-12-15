@@ -1,3 +1,4 @@
+import {useSearchParams} from "react-router-dom";
 import Studio from "./Studio";
 import WorkflowArtifacts from "./WorkflowArtifacts";
 import { motion, AnimatePresence } from "framer-motion";
@@ -385,6 +386,8 @@ function getStageIcon(stage: TaskStage) {
 }
 
 export default function ProjectOverview() {
+  const [query]=useSearchParams();
+  const linkedProject=query.get("project");
   const [studio,setStudio]=useState<ApiProject>();
   const [project, setProject] =
     useState<DisplayProject | null>(null);
@@ -503,6 +506,7 @@ export default function ProjectOverview() {
     const loadProjectAndWorkflow = async () => {
       setIsLoadingProject(true);
       setProjectError("");
+      setStudio(undefined);
 
       try {
         const projects = await getProjects();
@@ -519,7 +523,7 @@ export default function ProjectOverview() {
           return;
         }
 
-        const selectedProjectId = sessionStorage.getItem("solaraith_selected_project_id");
+        const selectedProjectId = linkedProject ?? sessionStorage.getItem("solaraith_selected_project_id");
         const backendProject = selectedProjectId
           ? projects.find(p => p.id === selectedProjectId)
           : projects[0];
@@ -611,7 +615,7 @@ export default function ProjectOverview() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [linkedProject]);
 
   /**
    * Poll the real WorkflowRun and WorkflowTask records only while the
@@ -805,7 +809,7 @@ export default function ProjectOverview() {
   /**
    * Error / no project state.
    */
-  if (studio) return <Studio project={studio} key={studio.id}/>;
+  if (studio) return <Studio project={studio} initialReview={query.get("review")??""} key={studio.id+":"+query.get("review")}/>;
   if (!project) {
     return (
       <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] pb-12">

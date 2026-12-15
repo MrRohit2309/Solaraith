@@ -19,7 +19,10 @@ import org.springframework.mock.env.MockEnvironment;
 
 /** Explicitly run with -Dtest=StudioMigrationIT. Never reads application datasource settings. */
 class StudioMigrationIT {
-    private static final String URL = "jdbc:postgresql://127.0.0.1:55482/";
+    private static final boolean REVIEW_FIXTURE = Boolean.getBoolean("solaraith.test.review-cluster");
+    private static final String PORT = REVIEW_FIXTURE ? "55532" : "55482";
+    private static final String ROLE = REVIEW_FIXTURE ? "review" : "phase2a";
+    private static final String URL = "jdbc:postgresql://127.0.0.1:"+PORT+"/";
     private static final String PASSWORD = System.getenv("PHASE2A_TEST_PASSWORD");
     private static final String PREVIOUS = """
             CREATE TABLE projects(id uuid PRIMARY KEY, user_id uuid NOT NULL);
@@ -45,12 +48,12 @@ class StudioMigrationIT {
 
     private void disposableDatabase() throws Exception {
         assertNotNull(PASSWORD, "Provide only the isolated phase2a cluster password");
-        admin = new JdbcTemplate(new DriverManagerDataSource(URL+"phase2a_test","phase2a",PASSWORD));
-        assertEquals("55482",admin.queryForObject("show port",String.class));
+        admin = new JdbcTemplate(new DriverManagerDataSource(URL+(REVIEW_FIXTURE?"phase1_test":"phase2a_test"),ROLE,PASSWORD));
+        assertEquals(PORT,admin.queryForObject("show port",String.class));
         String name = "phase2a_it_" + UUID.randomUUID().toString().replace("-","");
         admin.execute("CREATE DATABASE "+name+" TEMPLATE template0");
         testDatabase=name;
-        db = new JdbcTemplate(new DriverManagerDataSource(URL+name,"phase2a",PASSWORD));
+        db = new JdbcTemplate(new DriverManagerDataSource(URL+name,ROLE,PASSWORD));
         migration = Files.readString(Path.of("migrations/001_studio_foundation.sql"));
         ledgerMigration = Files.readString(Path.of("migrations/002_remote_generation_ledger.sql"));
         store = new AgentArtifactStore(db,new ObjectMapper());
@@ -231,6 +234,31 @@ class StudioMigrationIT {
         db.update("update workflow_agent_artifacts set schema_version=1 where artifact_type='requirements.json'");
         db.update("update workflow_agent_artifacts set inputs=jsonb_set(inputs,'{0,sha256}',to_jsonb(repeat('0',64))) where artifact_type='application-spec.json'");
         assertThrows(IllegalArgumentException.class,()->store.read(scope,refs.get(Type.DELIVERY)));
+    }
+
+    @Test void reviewMigrationPreservesLegacyHandoffAndScopesRepeatedArtifactsToRevisions() throws Exception {
+        previousSchema();
+        setupRun();
+        var requirements=entry(Type.REQUIREMENTS,List.of());
+        var old=store.append(scope,task(Type.REQUIREMENTS),requirements);
+        db.execute("create table users(id uuid primary key)");
+        db.execute(ledgerMigration);
+        db.execute(Files.readString(Path.of("migrations/003_stage_reviews.sql")));
+        assertEquals(requirements,store.read(scope,old));
+        assertThrows(DataIntegrityViolationException.class,()->store.append(scope,task(Type.REQUIREMENTS),requirements));
+        db.update("insert into studio_reviews(build_id) values (?)",build);
+        for(int n=1;n<=2;n++) {
+            var id=UUID.randomUUID();
+            db.update("insert into studio_stage_revisions(id,build_id,stage,number,current,state,feedback,inputs) "+
+                    "values (?,?,'REQUIREMENT',?,true,'RUNNING','','[]')",id,build,n);
+            var ref=store.append(scope,task(Type.REQUIREMENTS),requirements,id);
+            assertEquals(requirements,store.read(scope,ref));
+            assertThrows(DataIntegrityViolationException.class,()->store.append(scope,task(Type.REQUIREMENTS),requirements,id));
+            assertThrows(DataIntegrityViolationException.class,()->db.update(
+                    "update studio_stage_revisions set state='REVIEW',output='{}',digest='wrong' where id=?",id));
+            db.update("update studio_stage_revisions set current=false where id=?",id);
+        }
+        assertEquals(3,count("workflow_agent_artifacts"));
     }
 
     @Test void failedInputsCannotFeedAnotherStage() throws Exception {
