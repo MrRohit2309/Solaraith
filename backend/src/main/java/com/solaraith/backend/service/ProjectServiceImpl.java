@@ -20,18 +20,22 @@ import com.solaraith.backend.security.UserPrincipal;
 @Service
 public class ProjectServiceImpl implements ProjectService {
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private ProductInput input;
+    private final ProductInput input;
+    private final ProjectDeletionService deletion;
 
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
 
     public ProjectServiceImpl(
             ProjectRepository projectRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            ProductInput input,
+            ProjectDeletionService deletion
     ) {
         this.projectRepository = projectRepository;
         this.userRepository = userRepository;
+        this.input = input;
+        this.deletion = deletion;
     }
 
     @Override
@@ -127,20 +131,7 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    @Transactional
-    public void deleteProject(
-            UUID id,
-            UserPrincipal userPrincipal
-    ) {
-        long deleted = projectRepository.deleteByIdAndUserId(
-                id,
-                userPrincipal.getId()
-        );
-
-        if (deleted == 0) {
-            throw new ResourceNotFoundException(
-                    "Project not found with id: " + id
-            );
-        }
+    public void deleteProject(UUID id, UserPrincipal userPrincipal) {
+        deletion.delete(id, userPrincipal.getId());
     }
 }

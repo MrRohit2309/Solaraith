@@ -73,9 +73,23 @@ class RemoteGenerationLimits {
     }
 
     void withinWorkflow(UUID projectId, UUID workflowId, Runnable work) {
+        // All three dispatchers enter here, including local and Rules executions.
+        try (var fence = ProjectExecutionFence.enter(db, projectId)) {
+            // A cancelled job can remain in the executor until after deletion commits.
+            if (db != null && !Boolean.TRUE.equals(db.queryForObject(
+                    "select exists(select from projects where id=?)", Boolean.class, projectId))) return;
+            runScoped(new Execution(new Scope(projectId, workflowId), fence), work);
+        }
+    }
+
+    ProjectExecutionFence retainProviderFence() {
+        authorize();
+        return current.get().fence.retain();
+    }
+
+    private void runScoped(Execution execution, Runnable work) {
         var previous = current.get();
-        var scope = new Scope(projectId, workflowId);
-        var execution = new Execution(scope);
+        var scope = execution.scope;
         current.set(execution);
         try {
             work.run();
@@ -310,6 +324,21 @@ class RemoteGenerationLimits {
         }
     }
 
+    // Called inside the deletion transaction before logs and generated files disappear.
+    // Use the same historical evidence as restart hydration without changing runtime budgets.
+    void archiveLegacyUsage(UUID project, UUID workflow) {
+        var ledger = readLegacyLedger(new Scope(project, workflow));
+        if (ledger == null) return;
+        var usage = ledger.usage();
+        db.update("""
+                insert into remote_generation_archive
+                    (project_id,workflow_id,request_count,reserved_tokens,estimated_cost,app_requests,
+                     style_requests,unavailable_failures,unavailable_since,blocked,updated_at,reconstructed)
+                values (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,true)
+                """, project, workflow, usage.requests(), usage.tokens(), usage.cost(), usage.appRequests(),
+                usage.styleRequests(), ledger.unavailableFailures(), unavailableAt(usage), ledger.blocked());
+    }
+
     private PersistedLedger readLegacyLedger(Scope scope) {
         Set<String> preDispatch = Set.of("DISABLED", "CONSENT_REQUIRED", "CREDENTIALS", "CONFIGURATION", "BUDGET", "CONTEXT");
         var logs = db.query("""
@@ -414,13 +443,14 @@ class RemoteGenerationLimits {
         return nowNanos.getAsLong() - age;
     }
 
+    private Timestamp unavailableAt(Usage usage) {
+        if (usage.unavailableSince() == null) return null;
+        long age = Math.max(0, nowNanos.getAsLong() - usage.unavailableSince());
+        return Timestamp.from(Instant.now().minusNanos(age));
+    }
+
     private void persist(Scope scope, Usage usage, int failures, boolean blocked) {
         if (db == null) return;
-        Timestamp unavailableAt = null;
-        if (usage.unavailableSince() != null) {
-            long age = Math.max(0, nowNanos.getAsLong() - usage.unavailableSince());
-            unavailableAt = Timestamp.from(Instant.now().minusNanos(age));
-        }
         try {
             db.update("""
                     INSERT INTO remote_generation_ledger
@@ -438,7 +468,7 @@ class RemoteGenerationLimits {
                         blocked=EXCLUDED.blocked,
                         updated_at=CURRENT_TIMESTAMP
                     """, scope.project(), scope.workflow(), usage.requests(), usage.tokens(), usage.cost(),
-                    usage.appRequests(), usage.styleRequests(), failures, unavailableAt, blocked);
+                    usage.appRequests(), usage.styleRequests(), failures, unavailableAt(usage), blocked);
         } catch (org.springframework.dao.DataAccessException failure) {
             throw rejection("LEDGER", "Remote usage could not be persisted; no further remote request was sent.");
         }
@@ -452,7 +482,12 @@ class RemoteGenerationLimits {
         private final Scope scope;
         private volatile boolean active = true;
 
-        private Execution(Scope scope) { this.scope = scope; }
+        private final ProjectExecutionFence fence;
+
+        private Execution(Scope scope, ProjectExecutionFence fence) {
+            this.scope = scope;
+            this.fence = fence;
+        }
     }
 
     record Usage(int requests, long tokens, BigDecimal cost, Long unavailableSince, int appRequests, int styleRequests) {}

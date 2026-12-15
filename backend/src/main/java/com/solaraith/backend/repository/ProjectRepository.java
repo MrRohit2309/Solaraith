@@ -17,5 +17,4 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
     List<Project> findByUserId(UUID userId);
     List<Project> findByStatus(ProjectStatus status);
     Optional<Project> findByIdAndUserId(UUID id, UUID userId);
-    long deleteByIdAndUserId(UUID id, UUID userId);
 }

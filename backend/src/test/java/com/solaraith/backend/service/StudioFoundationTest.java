@@ -41,6 +41,7 @@ class StudioFoundationTest {
     @Test void studioIsReservedAtEveryEntryPoint() {
         var run = fixture(WorkflowMode.STUDIO);
         run.setStatus(WorkflowStatus.PENDING);
+        when(projects.lockOwned(projectId,owner)).thenReturn(Optional.of(project));
         assertThrows(DuplicateResourceException.class, () -> workflows.createWorkflow(projectId,user,WorkflowMode.STUDIO));
         assertThrows(DuplicateResourceException.class, () -> workflows.startWorkflow(projectId,runId,user));
         run.setStatus(WorkflowStatus.FAILED);

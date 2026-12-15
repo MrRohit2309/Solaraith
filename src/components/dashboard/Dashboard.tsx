@@ -876,7 +876,7 @@ export default function Dashboard() {
         showCloseButton={!isDeleting}
       >
         {deleteError && (
-          <p className="mb-4 rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-300">
+          <p role="alert" className="mb-4 rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-300">
             {deleteError}
           </p>
         )}

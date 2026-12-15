@@ -53,12 +53,15 @@ final class OpenAiCompatibleGenerationProvider implements GenerationProvider {
 
     @Override
     public Response generate(Request request) throws InterruptedException {
-        if (!limits.geminiFreeTier()) return dispatch(request);
-        GEMINI_GENERATION.lockInterruptibly();
-        try {
-            return dispatch(request);
-        } finally {
-            GEMINI_GENERATION.unlock();
+        // The worker may time out before this provider thread finishes accounting.
+        try (var ignored = limits.retainProviderFence()) {
+            if (!limits.geminiFreeTier()) return dispatch(request);
+            GEMINI_GENERATION.lockInterruptibly();
+            try {
+                return dispatch(request);
+            } finally {
+                GEMINI_GENERATION.unlock();
+            }
         }
     }
 

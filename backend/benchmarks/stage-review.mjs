@@ -33,11 +33,25 @@ async function proof(name,focus=reviewPanel().getByRole('heading',{level:3})) {
   await page.screenshot({path:dir+'/'+name+'.png'});
 }
 const calls=[];
+const deletionTest=process.argv[3]==='--deletion';
 let freeze=false;
+let barrier;
+function holdNextInference() {
+  const release=Promise.withResolvers();
+  const reached=Promise.withResolvers();
+  barrier={release,reached};
+  return {release:release.resolve,started:reached.promise};
+}
 const mock=createServer(async(req,res)=>{
   try {
     assert.equal(req.url,'/api/chat');let body='';for await(const chunk of req)body+=chunk;
     const data=JSON.parse(body);assert.equal(data.model,'phase1-taskflow');
+    if(barrier) {
+      const current=barrier;
+      barrier=undefined;
+      current.reached.resolve();
+      await current.release.promise;
+    }
     const fields=data.format.required,prompt=data.messages.at(-1).content;
     const output=Object.fromEntries(fields.map(f=>[f,'TaskFlow '+f]));
     if(fields.includes('purpose')){
@@ -89,6 +103,7 @@ async function boot(remote=false) {
     SERVER_ADDRESS:'127.0.0.1',PORT:'19531',DB_URL:'jdbc:postgresql://127.0.0.1:'+port+'/phase1_test',
     DB_USERNAME:'review',DB_PASSWORD:dbPassword,JWT_SECRET:tokenKey,JPA_DDL_AUTO:'validate',
     OLLAMA_BASE_URL:'http://127.0.0.1:19533',OLLAMA_MODEL:'phase1-taskflow',SOLARAITH_REMOTE_ENABLED:String(remote),
+    SOLARAITH_STUDIO_ORCHESTRATION_ENABLED:String(deletionTest),
     SOLARAITH_MOCK_INFERENCE:'true',SOLARAITH_STAGE_REVIEWS:'true',SOLARAITH_WEBSITE_MAX_ATTEMPTS:'1',
     SOLARAITH_WEBSITE_DETERMINISTIC_STYLING:'true',SOLARAITH_WEBSITE_TOOLING_ROOT:root,CORS_ALLOWED_ORIGINS:origin
   },'backend');
@@ -190,6 +205,27 @@ try{
     {PATH:process.env.PATH,HOME:dir},'web');
   await until(()=>fetch(origin).then(r=>r.ok).catch(()=>false),'frontend');
   const user=await account();token=user.token;
+  if(deletionTest) {
+    const {verifyDeletion}=await import('./project-deletion.mjs');
+    await verifyDeletion({sql,request,json,account,decision,until,pass,dir,holdNextInference,
+      dashboard:async()=>{await openBrowser(user);return page;}});
+    assert.deepEqual(errors,[]);
+    writeFileSync(dir+'/deletion.json',JSON.stringify({checks},null,2)+'\n');
+    console.log(checks.length+' deletion checks passed');
+  } else {
+    await verifyStageReview(user);
+  }
+}catch(error){
+  console.error('Acceptance stopped.',{browserConnected:browser?.isConnected(),pageClosed:page?.isClosed()});
+  if(page&&!page.isClosed()&&browser?.isConnected()){
+    console.error('Review panel:',(await reviewPanel().innerText({timeout:1500}).catch(()=>'' )).slice(0,700));
+  }
+  throw error;
+}finally{
+  if(browser)await browser.close();await stop(web);await stop(backend);mock.closeAllConnections();mock.close();
+}
+
+async function verifyStageReview(user) {
   await openBrowser(user);
   await page.goto(origin+'/dashboard/new');
   await page.locator('#new-project-workflow-mode').selectOption('REVIEW');
@@ -383,12 +419,4 @@ try{
   writeFileSync(dir+'/acceptance.json',JSON.stringify({checks,mockCalls:calls,release:release.id,zipSha,
     ledgerBefore,ledgerAfter:ledger(),approved:approved.map(({stage,id,number,digest,inputs})=>({stage,id,number,digest,inputs}))},null,2)+'\n');
   console.log(checks.length+' checks passed');
-}catch(error){
-  console.error('Acceptance stopped.',{browserConnected:browser?.isConnected(),pageClosed:page?.isClosed()});
-  if(page&&!page.isClosed()&&browser?.isConnected()){
-    console.error('Review panel:',(await reviewPanel().innerText({timeout:1500}).catch(()=>'' )).slice(0,700));
-  }
-  throw error;
-}finally{
-  if(browser)await browser.close();await stop(web);await stop(backend);mock.closeAllConnections();mock.close();
 }

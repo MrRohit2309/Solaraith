@@ -1,0 +1,23 @@
+{
+  "checks": [
+    "Cross-owner deletion returns 404 and leaves the owner record intact",
+    "Empty project deletion",
+    "Legacy workflow deletion removes linked and unlinked files, logs and tasks",
+    "Pre-ledger remote evidence is reconstructed before deleting logs",
+    "Concurrent workflow row lock returns conflict before state changes and releases cleanly",
+    "Paused human review is deletable even with its enclosing workflow marked running",
+    "Real legacy execution and queued Rules submission both reject deletion",
+    "Legacy cancellation cannot race deletion while execution drains",
+    "A worker in another project does not block deletion",
+    "Cancelled legacy project and completed Rule-Based Studio release deletion",
+    "Active automatic Studio returns conflict and cancelled Studio can be removed after drain",
+    "Linked automatic Studio deletion removes nine typed handoffs",
+    "Failed linked Studio deletion",
+    "Review worker holds its project through cancellation and permits deletion after exit",
+    "Injected last-statement failure rolls back every child deletion and accounting change",
+    "Dashboard displays actionable HTTP 409 and keeps the confirmation open",
+    "Dashboard retry deletes interactive revisions, decisions, linked workspace and numbered release",
+    "Retired scope keeps exact request, token, cost, file, backoff, timestamp and blocking counters",
+    "Unrelated owners, projects, application builds and live ledger preserved"
+  ]
+}

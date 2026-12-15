@@ -65,7 +65,8 @@ public class WorkflowServiceImpl implements WorkflowService {
     @Transactional
     public WorkflowResponse createWorkflow(UUID projectId, UserPrincipal userPrincipal,
             WorkflowMode mode) {
-        Project project = getOwnedProject(projectId, userPrincipal);
+        Project project = projectRepository.lockOwned(projectId, userPrincipal.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
 
         if (mode == WorkflowMode.STUDIO) {
             throw new DuplicateResourceException("Studio orchestration is not enabled.");

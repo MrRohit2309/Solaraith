@@ -11,6 +11,11 @@ import java.nio.file.*;
 import java.time.Instant;
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -302,6 +307,81 @@ class StudioMigrationIT {
         db.update("update workflow_runs set status='CANCELLED'");
         assertThrows(ResourceNotFoundException.class,()->store.append(scope,task(Type.SPEC),entry(Type.SPEC,List.of(ref))));
         assertEquals(1,count("workflow_agent_artifacts"));
+    }
+
+    private TransactionTemplate transactions() {
+        return new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(db.getDataSource())));
+    }
+
+    @Test void lateWorkerRechecksProjectAfterDeletionCommits() throws Exception {
+        previousSchema();
+        var limits = new RemoteGenerationLimits(new MockEnvironment(), db);
+        var executed = new AtomicBoolean();
+        var worker = transactions().execute(status -> {
+            assertTrue(ProjectExecutionFence.tryDelete(db, project));
+            db.update("delete from projects where id=?", project);
+            var future = CompletableFuture.runAsync(() ->
+                    limits.withinWorkflow(project, run, () -> executed.set(true)));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (count("pg_locks where locktype='advisory' and not granted and database=" +
+                    "(select oid from pg_database where datname=current_database())") == 0) {
+                if (System.nanoTime() > deadline) fail("Worker never reached the deletion fence");
+            }
+            return future;
+        });
+        Objects.requireNonNull(worker).get(5, TimeUnit.SECONDS);
+        assertFalse(executed.get());
+    }
+
+    @Test void providerFinishingAfterCancellationStillProtectsItsProject() throws Exception {
+        previousSchema();
+        var limits = new RemoteGenerationLimits(new MockEnvironment()
+                .withProperty("app.generation.remote.enabled","true"), db);
+        var started = new CompletableFuture<Void>();
+        var finish = new CompletableFuture<Void>();
+        var stopped = new CompletableFuture<Void>();
+        limits.approveWorkflow(project, run);
+        try {
+            limits.withinWorkflow(project, run, () -> {
+                Thread.startVirtualThread(() -> {
+                    try (var ignored = limits.retainProviderFence()) {
+                        started.complete(null);
+                        finish.orTimeout(10,TimeUnit.SECONDS).join();
+                    } finally {
+                        stopped.complete(null);
+                    }
+                });
+                started.orTimeout(5,TimeUnit.SECONDS).join();
+                limits.revokeWorkflow(project, run);
+            });
+            transactions().executeWithoutResult(status -> {
+                assertFalse(ProjectExecutionFence.tryDelete(db, project));
+                assertTrue(ProjectExecutionFence.tryDelete(db, UUID.randomUUID()));
+            });
+        } finally {
+            finish.complete(null);
+        }
+        stopped.get(5,TimeUnit.SECONDS);
+        transactions().executeWithoutResult(status -> assertTrue(ProjectExecutionFence.tryDelete(db, project)));
+    }
+
+    @Test void retiredWorkflowCannotObtainFreshLedgerEvenIfIdentifiersAreReused() throws Exception {
+        previousSchema();
+        setupRun();
+        db.execute(ledgerMigration);
+        db.execute(Files.readString(Path.of("migrations/004_project_deletion.sql")));
+        db.update("""
+                insert into remote_generation_archive(project_id,workflow_id,request_count,reserved_tokens,
+                    estimated_cost,app_requests,style_requests,unavailable_failures,blocked,updated_at,reconstructed)
+                values(?,?,3,9000,0.125,1,1,2,true,now(),false)
+                """,project,run);
+        assertThrows(DataIntegrityViolationException.class, () -> db.update("""
+                insert into remote_generation_ledger(project_id,workflow_id,request_count,reserved_tokens,
+                    estimated_cost,app_requests,style_requests,unavailable_failures)
+                values(?,?,1,100,0,0,0,0)
+                """,project,run));
+        assertEquals(1,count("remote_generation_archive where request_count=3 and blocked"));
+        assertEquals(0,count("remote_generation_ledger"));
     }
 
     @Test void remoteRequestReservationSurvivesLimitsServiceRestart() throws Exception {

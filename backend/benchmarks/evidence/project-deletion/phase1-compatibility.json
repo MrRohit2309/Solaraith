@@ -1,0 +1,188 @@
+{
+  "checks": [
+    "Requirement executes and pauses with seven stages waiting",
+    "Architecture stays idle without approval",
+    "Cross-owner reads and decisions rejected",
+    "Browser refresh preserves revision",
+    "Command Center opens the persisted project and review",
+    "Dispatcher releases its execution lock during human review",
+    "Backend restart preserves approval wait without replay",
+    "New authenticated browser session resumes the same review",
+    "Legacy execution, recovery, status and delivery entry points reject this run",
+    "Feedback reruns Requirement only with a new revision identity and digest",
+    "Previous validated output remains readable",
+    "Stale revision and mismatched current digest rejected",
+    "Queued dispatch and decision survive process death before claim, with exact approved inputs",
+    "Duplicate decisions advance exactly one stage",
+    "Concurrent approval and feedback have one winner",
+    "Validated candidate preview and source available before numbered release",
+    "Frontend revision applies feedback and preserves earlier source",
+    "Owner views revised source and original preview via history, while another user cannot read either candidate endpoint",
+    "Failed revision has no candidate and previous validated version survives",
+    "Two browser-only deferrals require separate acknowledgements",
+    "Testing executes real compiler, build and browser checks",
+    "DevOps prepares delivery and waits for final approval",
+    "Final approval publishes exactly the reviewed ZIP",
+    "Studio displays the approved preview and its downloaded ZIP matches every approved source file",
+    "All eight approved stage heads resolve their dependency UUIDs and digests",
+    "Reopen previews the seven dependent approvals",
+    "Confirmed reopening atomically supersedes downstream approvals",
+    "Interrupted dispatch recovered and explicitly retried once",
+    "Published preview survives failed revision and retry",
+    "Cancellation blocks execution and resume restores the waiting candidate",
+    "Reopening preserves the prior numbered release",
+    "Legacy non-interactive workflow creation and reads remain compatible",
+    "Historical Rules and AI Agent Development builds retain their source",
+    "Pre-migration owner can log in and read all three historical workflow modes",
+    "Engineering approval cannot authorize inference; explicit consent releases only the loopback fixture",
+    "Existing remote ledger byte fingerprint unchanged during mock run",
+    "Dashboard and candidate previews produced no page errors"
+  ],
+  "mockCalls": [
+    "Requirement",
+    "Requirement",
+    "Architecture",
+    "Architecture",
+    "Frontend",
+    "Frontend",
+    "Frontend",
+    "Frontend",
+    "Code review",
+    "Requirement",
+    "Requirement",
+    "Requirement"
+  ],
+  "release": "60d5d74b-f00e-4edb-b7dd-fe12e3aab805",
+  "zipSha": "07687964261adaa6fb903d394cb37f9d7fa7053844c0e4180990f5c279f06ca1",
+  "ledgerBefore": "58a2577d0c8e18dc7d8525f8d05b272d",
+  "ledgerAfter": "58a2577d0c8e18dc7d8525f8d05b272d",
+  "approved": [
+    {
+      "stage": "REQUIREMENT",
+      "id": "07fc9be8-fe8f-44e8-bcf9-4dbb2c9a6b17",
+      "number": 2,
+      "digest": "bbc2ce9d0dd7581475528dbc0212bdfadca86cd174a7c0eabaf1c7d9745a787d",
+      "inputs": []
+    },
+    {
+      "stage": "ARCHITECTURE",
+      "id": "d0d73057-a2fc-4976-a054-ef0413c651f8",
+      "number": 2,
+      "digest": "eb3570a52af8aa00cd208d2dbe8de10bcbb10dc1fb5b3495b957cad36ada15ee",
+      "inputs": [
+        {
+          "id": "07fc9be8-fe8f-44e8-bcf9-4dbb2c9a6b17",
+          "digest": "bbc2ce9d0dd7581475528dbc0212bdfadca86cd174a7c0eabaf1c7d9745a787d"
+        }
+      ]
+    },
+    {
+      "stage": "FRONTEND",
+      "id": "5e5e7975-4553-460f-8db4-9d3167cc860c",
+      "number": 4,
+      "digest": "2bca4276051a534710dc62ddc9a7e05f1fc12ca4167acfb21db7d65022237560",
+      "inputs": [
+        {
+          "id": "d0d73057-a2fc-4976-a054-ef0413c651f8",
+          "digest": "eb3570a52af8aa00cd208d2dbe8de10bcbb10dc1fb5b3495b957cad36ada15ee"
+        }
+      ]
+    },
+    {
+      "stage": "BACKEND",
+      "id": "e5b870df-b7d1-4bac-8ab8-eb70c6e8f71a",
+      "number": 1,
+      "digest": "ed64cefb79293b30ff571fcddc074759d1360fb4d58c24522bfd7b0af9a9e683",
+      "inputs": [
+        {
+          "id": "d0d73057-a2fc-4976-a054-ef0413c651f8",
+          "digest": "eb3570a52af8aa00cd208d2dbe8de10bcbb10dc1fb5b3495b957cad36ada15ee"
+        },
+        {
+          "id": "5e5e7975-4553-460f-8db4-9d3167cc860c",
+          "digest": "2bca4276051a534710dc62ddc9a7e05f1fc12ca4167acfb21db7d65022237560"
+        }
+      ]
+    },
+    {
+      "stage": "DATABASE",
+      "id": "e671c6f9-22bf-40bd-bb64-fa09518196c9",
+      "number": 1,
+      "digest": "23109139a7f42d78a835050cad9d238fbe5a228560b9cb5b99ff1c8ae6da245a",
+      "inputs": [
+        {
+          "id": "d0d73057-a2fc-4976-a054-ef0413c651f8",
+          "digest": "eb3570a52af8aa00cd208d2dbe8de10bcbb10dc1fb5b3495b957cad36ada15ee"
+        },
+        {
+          "id": "e5b870df-b7d1-4bac-8ab8-eb70c6e8f71a",
+          "digest": "ed64cefb79293b30ff571fcddc074759d1360fb4d58c24522bfd7b0af9a9e683"
+        }
+      ]
+    },
+    {
+      "stage": "TESTING",
+      "id": "65a5adaa-984e-4719-8a7c-7bc8ee5b0c41",
+      "number": 1,
+      "digest": "25429ce92cc550484a970f2cdae83f13e72d8ddd8babc92e6626ab9ad1129949",
+      "inputs": [
+        {
+          "id": "5e5e7975-4553-460f-8db4-9d3167cc860c",
+          "digest": "2bca4276051a534710dc62ddc9a7e05f1fc12ca4167acfb21db7d65022237560"
+        },
+        {
+          "id": "e5b870df-b7d1-4bac-8ab8-eb70c6e8f71a",
+          "digest": "ed64cefb79293b30ff571fcddc074759d1360fb4d58c24522bfd7b0af9a9e683"
+        },
+        {
+          "id": "e671c6f9-22bf-40bd-bb64-fa09518196c9",
+          "digest": "23109139a7f42d78a835050cad9d238fbe5a228560b9cb5b99ff1c8ae6da245a"
+        }
+      ]
+    },
+    {
+      "stage": "CODE_REVIEW",
+      "id": "d6bc934f-3db8-46d6-abbf-ce026f61a97f",
+      "number": 1,
+      "digest": "d80ad4b00596c61ba5a1d1d0e505b9b4781da95c7b35b24694af849dbc6afcc4",
+      "inputs": [
+        {
+          "id": "07fc9be8-fe8f-44e8-bcf9-4dbb2c9a6b17",
+          "digest": "bbc2ce9d0dd7581475528dbc0212bdfadca86cd174a7c0eabaf1c7d9745a787d"
+        },
+        {
+          "id": "d0d73057-a2fc-4976-a054-ef0413c651f8",
+          "digest": "eb3570a52af8aa00cd208d2dbe8de10bcbb10dc1fb5b3495b957cad36ada15ee"
+        },
+        {
+          "id": "5e5e7975-4553-460f-8db4-9d3167cc860c",
+          "digest": "2bca4276051a534710dc62ddc9a7e05f1fc12ca4167acfb21db7d65022237560"
+        },
+        {
+          "id": "65a5adaa-984e-4719-8a7c-7bc8ee5b0c41",
+          "digest": "25429ce92cc550484a970f2cdae83f13e72d8ddd8babc92e6626ab9ad1129949"
+        }
+      ]
+    },
+    {
+      "stage": "DEVOPS",
+      "id": "d8519f4f-da0d-4979-a4c4-35dc992ed791",
+      "number": 1,
+      "digest": "6f44dd078d2834b93efac463483b2e69a43f804fe108aaecc834474c0bb49c46",
+      "inputs": [
+        {
+          "id": "5e5e7975-4553-460f-8db4-9d3167cc860c",
+          "digest": "2bca4276051a534710dc62ddc9a7e05f1fc12ca4167acfb21db7d65022237560"
+        },
+        {
+          "id": "65a5adaa-984e-4719-8a7c-7bc8ee5b0c41",
+          "digest": "25429ce92cc550484a970f2cdae83f13e72d8ddd8babc92e6626ab9ad1129949"
+        },
+        {
+          "id": "d6bc934f-3db8-46d6-abbf-ce026f61a97f",
+          "digest": "d80ad4b00596c61ba5a1d1d0e505b9b4781da95c7b35b24694af849dbc6afcc4"
+        }
+      ]
+    }
+  ]
+}
