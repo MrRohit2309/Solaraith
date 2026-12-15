@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import {isDeepStrictEqual} from 'node:util';
+import {foundation, gapMessage, sageSchema, unsupported} from './sage.mjs';
 
 export const modules = ['catalog', 'cart', 'wishlist', 'loans', 'reservations', 'bookings', 'ledger', 'budget', 'board', 'profile', 'contact', 'menu', 'events', 'orders', 'dashboard'];
 const label = z.string().trim().min(1).max(60).regex(/^[\p{L}\p{N} &.,'’()-]+$/u);
@@ -15,7 +17,14 @@ const specSchema = z.strictObject({
   theme: patchSchema.shape.theme.exclude(['keep']), navigation: patchSchema.shape.navigation.exclude(['keep']),
   collections: z.array(collection).max(12), category: label, roles: z.array(label), purpose: z.string().max(6000),
   criteria: z.array(z.string()), limitations: z.array(z.string()), routes: z.array(z.string()),
-  storage: z.literal('localStorage/v1'), dependencies: z.array(z.string())
+  storage: z.literal('localStorage/v1'), dependencies: z.array(z.string()),
+  sage: sageSchema.optional()
+}).refine(spec => {
+  if (!spec.sage) return true;
+  // Stored metadata must agree with the template's actual routes and field slots.
+  const {provenance,unsupported} = spec.sage;
+  const expected = foundation(spec,provenance.policy,provenance.planning,unsupported);
+  return isDeepStrictEqual(spec.sage,expected);
 });
 const title = s => s.trim().replace(/\b\w/g, x => x.toUpperCase());
 const unique = values => [...new Set(values)];
@@ -82,12 +91,20 @@ function localPatch(prompt, previous) {
   return {add,collections,theme,navigation};
 }
 
-export function plan({name,key,prompt,previous,proposal,restore=false}) {
+export function plan({name,key,prompt,previous,proposal,restore=false,policy,planner}) {
   const prev = previous ? specSchema.parse(previous) : null;
+  if (prev && prev.key !== key) throw Error('Invalid project specification.');
   if(restore) {
-    if(!prev||prev.key!==key) throw Error('Invalid restore specification.');
+    if(!prev) throw Error('Invalid restore specification.');
     return prev;
   }
+  // Old standalone proposal callers have no provider evidence. Keep their legacy
+  // format rather than guessing a provider. Studio always supplies the policy.
+  if (proposal == null) policy ??= 'NATIVE';
+  if (policy != null && (!['NATIVE','HYBRID','ADVANCED'].includes(policy)
+      || (proposal != null) !== (planner != null)
+      || planner != null && !['ollama','openai-compatible'].includes(planner)))
+    throw Error('Invalid specification provenance.');
   const patch = patchSchema.parse(proposal ?? localPatch(prompt, prev));
   const selected = new Set([...(prev?.modules ?? []), ...patch.add]);
   if (selected.has('budget')) selected.add('ledger');
@@ -99,10 +116,13 @@ export function plan({name,key,prompt,previous,proposal,restore=false}) {
   for (const c of patch.collections) {
     const existing = collections.find(v => v.name.toLowerCase() === c.name.toLowerCase());
     if (!existing) collections.push(c);
-    else if (c.fields.join() !== existing.fields.join() || c.states && c.states.join()!==existing.states?.join()) throw Error('Changing saved fields requires a data migration. Add a separate collection.');
+    else if (!isDeepStrictEqual(c.fields,existing.fields)
+        || c.states && !isDeepStrictEqual(c.states,existing.states))
+      throw Error('Changing saved fields requires a data migration. Add a separate collection.');
   }
   const limitations = [...(prev?.limitations ?? ['Browser demonstration only. Use fictional data. No server, payments, authentication or email delivery.'])];
-  if (!selected.size && !collections.length) {
+  const inferred = !selected.size && !collections.length;
+  if (inferred) {
     const entity = prompt.replace(/^(?:create|build|make|design) (?:me )?(?:an? )?/i,'').split(/ with | for | to |[.,]/i)[0]
       .replace(/ (app|tracker|management system|application|platform|website)$/i,'').trim();
     collections.push({name:label.safeParse(entity).success ? title(entity) : 'Records',fields:['Name','Details','Status']});
@@ -113,11 +133,16 @@ export function plan({name,key,prompt,previous,proposal,restore=false}) {
   const navigation = patch.navigation !== 'keep' ? patch.navigation : prev?.navigation ?? (selected.has('board') || selected.has('ledger') ? 'sidebar' : 'top');
   const enabled = modules.filter(id => selected.has(id));
   const routes = [...enabled.filter(id => !['budget','reservations'].includes(id)), ...collections.map((_,i) => 'records-'+i)];
-  if (prev && theme === prev.theme && navigation === prev.navigation && enabled.join() === prev.modules.join() && collections.length === prev.collections.length)
+  const gaps = policy ? unsupported(prompt,inferred) : [];
+  if (prev && theme === prev.theme && navigation === prev.navigation && enabled.join() === prev.modules.join() && collections.length === prev.collections.length) {
+    if (gaps.length) throw Error('No supported change detected. '+gaps.map(gapMessage).join(' '));
     throw Error('No supported change detected. Try a color, mobile menu, wishlist, budget or “add Projects with title, date and notes”.');
+  }
   const roles = unique([...(prev?.roles ?? []), ...(prompt.toLowerCase().match(/\b(student|librarian|doctor|admin|customer|manager|participant)s?\b/g) ?? [])]);
-  return specSchema.parse({name:prev?.name ?? name, key, category, modules:enabled, collections, theme, navigation, routes,
+  const spec = {name:prev?.name ?? name, key, category, modules:enabled, collections, theme, navigation, routes,
     roles:roles.length ? roles : ['Visitor'], purpose:prev?.purpose ?? prompt, storage:'localStorage/v1',dependencies:['react','react-dom'],
     criteria:[...routes.map(id => 'Open '+id), ...enabled.map(id=>'Exercise '+id), 'Retain compatible browser data'],
-    limitations});
+    limitations:unique([...limitations,...gaps.map(gapMessage)])};
+  if (policy) spec.sage = foundation(spec,policy,planner ?? 'deterministic',unique([...(prev?.sage?.unsupported ?? []),...gaps]));
+  return specSchema.parse(spec);
 }

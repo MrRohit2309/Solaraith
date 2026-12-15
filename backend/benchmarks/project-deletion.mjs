@@ -133,7 +133,15 @@ export async function verifyDeletion({sql, request, json, account, decision, unt
     if(head.finished)assert.equal(head.status,'COMPLETED');
     return head.number===1;
   },'Rules release');
+  const [native]=await json(builds(queued));
+  assert.equal(native.attempts,0);
+  assert.equal(native.workflowRunId,null);
+  assert.deepEqual(JSON.parse(native.specification).sage.provenance,
+    {policy:'NATIVE',planning:'deterministic',source:'deterministic'});
   await deleted(queued);
+  assert.equal(sql(`select count(*) from application_builds where project_id='${queued}'`),'0');
+  assert.equal(sql(`select count(*) from remote_generation_archive where project_id='${queued}'`),'0');
+  pass('Native release persists its policy and deletes without creating remote usage');
   pass('Cancelled legacy project and completed Rule-Based Studio release deletion');
 
   const cancelling=await create('Automatic cancellation');
@@ -192,6 +200,10 @@ export async function verifyDeletion({sql, request, json, account, decision, unt
     return row?.state==='REVIEW'&&row;
   },stage);
   await json(review+'/changes',{body:decision(await current('REQUIREMENT'),{feedback:'Include a due date'})});
+  await current('REQUIREMENT');
+  assert.equal((await json(builds(project))).some(b=>b.number!=null),false);
+  assert.equal(sql(`select count(*) from studio_stage_revisions where build_id='${workspace.id}'`),'2');
+  pass('Interactive revision still waits for approval before architecture and publication');
   for(const stage of (await json(review)).stages) {
     await json(review+'/approve',{body:decision(await current(stage))});
   }

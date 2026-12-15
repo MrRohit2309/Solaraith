@@ -27,7 +27,7 @@ public class StudioService {
     public record Submission(UUID id, UUID workflowRunId, String status, boolean authorizationRequired) {}
     public record RemoteAuthorization(boolean approveRemote) {}
     private record Attempt(UUID project, UUID user, UUID id, UUID workflowId, String name,
-            boolean authorizationRequired) {}
+            boolean authorizationRequired, GenerationPolicy policy) {}
     private final ProjectRepository projects;
     private final ApplicationBuildRepository builds;
     private final TransactionTemplate tx;
@@ -125,7 +125,8 @@ public class StudioService {
             p.setStatus(ProjectStatus.BUILDING);
             builds.saveAndFlush(next);
             return new Attempt(project,user,next.id,
-                    next.getWorkflowRun()==null?null:next.getWorkflowRun().getId(),p.getName(),authorizationRequired);
+                    next.getWorkflowRun()==null?null:next.getWorkflowRun().getId(),p.getName(),authorizationRequired,
+                    GenerationPolicy.studio(orchestration,authorizationRequired,request.ai() && request.restore()==null));
         });
         if(!attempt.authorizationRequired()) enqueue(attempt);
         return new Submission(attempt.id(),attempt.workflowId(),
@@ -158,7 +159,8 @@ public class StudioService {
                 build.status="QUEUED";
                 builds.saveAndFlush(build);
                 workflow.activate(workflowId);
-                return new Attempt(project,user,id,workflowId,p.getName(),false);
+                return new Attempt(project,user,id,workflowId,p.getName(),false,
+                        GenerationPolicy.studio(true,true,"AI specification".equals(build.generator)));
             });
         } catch(RuntimeException failure) {
             UUID workflowId=approved.get();
@@ -200,7 +202,7 @@ public class StudioService {
             p.setStatus(ProjectStatus.BUILDING);
             builds.saveAndFlush(build);
             if(!authorizationRequired) workflow.activate(workflowId);
-            return new Recovery(new Attempt(project,user,id,workflowId,p.getName(),authorizationRequired),
+            return new Recovery(new Attempt(project,user,id,workflowId,p.getName(),authorizationRequired,GenerationPolicy.ADVANCED),
                     authorizationRequired);
         });
         if(!prepared.authorizationRequired()) enqueue(prepared.attempt());
@@ -211,8 +213,7 @@ public class StudioService {
     private void enqueue(Attempt attempt) {
         UUID scope=attempt.workflowId()==null?attempt.project():attempt.workflowId();
         try {
-            executor.execute(()->limits.withinWorkflow(attempt.project(),scope,
-                    ()->execute(attempt.project(),attempt.user(),attempt.id(),attempt.name(),attempt.workflowId())));
+            executor.execute(()->limits.withinWorkflow(attempt.project(),scope,attempt.policy(),()->execute(attempt)));
         } catch(RejectedExecutionException busy) {
             if(attempt.workflowId()!=null) limits.clearWorkflowAuthorization(attempt.project(),attempt.workflowId());
             fail(attempt.id(),"BLOCKED","Build queue full. Retry later.");
@@ -297,7 +298,8 @@ public class StudioService {
         b.revision=builds.saveAndFlush(b).revision;
     }
 
-    private void execute(UUID project,UUID user,UUID id,String name,UUID workflowId) {
+    private void execute(Attempt attempt) {
+        UUID project=attempt.project(), user=attempt.user(), id=attempt.id(), workflowId=attempt.workflowId();
         workers.put(id,Thread.currentThread());
         ApplicationBuild measured=null;
         try {
@@ -306,7 +308,9 @@ public class StudioService {
             if(b.generator.endsWith("Agent Development") && workflowId==null)
                 throw new IllegalArgumentException("Agent development requires a linked workflow.");
             if(!b.active()) return;
-            var input=mapper.createObjectNode().put("name",name).put("key",project.toString()).put("prompt",b.prompt);
+            var input=mapper.createObjectNode().put("name",attempt.name()).put("key",project.toString()).put("prompt",b.prompt);
+            if (b.restoredFrom==null && !b.generator.endsWith("Agent Development"))
+                input.put("policy",attempt.policy().name());
             input.put("browser",env.getProperty("SOLARAITH_BROWSER_TESTS",Boolean.class,false));
             if(b.parentId!=null) {
                 var parent=release(project,b.parentId);
@@ -446,6 +450,7 @@ public class StudioService {
         var proposal=parse(answer.content());
         if(proposal==null || !proposal.isObject()) throw new IllegalArgumentException("Invalid structured response.");
         input.set("proposal",proposal);
+        input.put("planner",answer.inference()==null?options.provider():answer.inference().provider());
         if(recordProgress) stage(b,"AI planning","Received structured proposal · "+b.tokens+" reported tokens");
         else saveProgress(b);
     }

@@ -71,7 +71,7 @@ function done(log) {console.log(JSON.stringify({stage,log}));}
 async function build() {
   const input=JSON.parse(readFileSync('input.json','utf8'));
   start('Application specification');
-  const spec=input.restore?input.previous:plan(input);
+  const spec=plan(input);
   done('Validated '+spec.routes.length+' routes · '+spec.theme+' theme');
   start('Dependencies');
   const modules=join(root,'node_modules');

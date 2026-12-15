@@ -1,0 +1,333 @@
+{
+  "date": "2026-12-15",
+  "baseline": "827bb1ed44319258cad3a5c7789e926e62881de0",
+  "environment": "Isolated PostgreSQL 55532 and local fixtures only",
+  "sourceSha256": {
+    "backend/benchmarks/project-deletion.mjs": "87ea6aae5ffa55bfd26fb9de729fdb93512443e14288cf5e3ed64cb79565dde7",
+    "backend/benchmarks/studio-spec.test.mjs": "a4428ace4aba9c6b1949b03383e03be2286af55ac7a14dd7c0b1a0b2a6f066aa",
+    "backend/src/main/java/com/solaraith/backend/service/AiService.java": "e1fe2d15515d80d8824b0e68d57fb33de4c412fa15c4c25a3b5c0a103403c979",
+    "backend/src/main/java/com/solaraith/backend/service/GenerationPolicy.java": "5b5e7e3b7ad4240c63acef2a9805cd23404ebb92de8388e7f62025ff10db4cde",
+    "backend/src/main/java/com/solaraith/backend/service/RemoteGenerationLimits.java": "e1da8395130c7981df36550c61c4f5f044cf2aa362d553f8a16d6e3a4495dcc3",
+    "backend/src/main/java/com/solaraith/backend/service/StudioService.java": "b3c9a1a01f6f8b2cb288625f3cdd2000e3d69d42412a6dce2090cacbc9a1db9f",
+    "backend/src/main/java/com/solaraith/backend/service/StudioWorkflowExecutionService.java": "2d6fe42c1d922aac89f12ff47b81c8d3eb40f72f2c5e71a9484b8d3de9423951",
+    "backend/src/test/java/com/solaraith/backend/service/GenerationPolicyTest.java": "3941665b77a522db9920475f52e391c861fc89887ec013badbeaf13ef7216323",
+    "backend/src/test/java/com/solaraith/backend/service/StudioCompilerTest.java": "b03ac209a194dd177468197b123671c2647a2ffee38e8b671f1895f9a2c1bc05",
+    "backend/src/test/java/com/solaraith/backend/service/StudioServiceTest.java": "4938dff9f15c279ea1e9476d7e40c29fa2ed1adce56312f6150b7ff5e4d38b0d",
+    "backend/studio/build.mjs": "ea2eb6ac17650f256345452f4cd536fe7640c7ed3f7c44344361bd13528c4d36",
+    "backend/studio/sage.mjs": "01404da64135213a106c33a9cf1cccaee4f8d7b56ea6c81b5f43c965f90e0aa0",
+    "backend/studio/spec.mjs": "98d1dd71cf61f4f345f447fb12d3b65fce081e0ddd7a29d65d1dfbda5ee00501"
+  },
+  "backend": {
+    "offlinePackage": "PASS",
+    "jarSha256": "08f99e8f1d7cc0e40c508359d19a985f9190e408f5b768253e48b84da09e3cb3",
+    "matchedCompiledClasses": 200,
+    "totals": {
+      "tests": 252,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "unit": 240,
+    "postgresql": 12,
+    "suites": [
+      {
+        "suite": "WorkflowArtifactControllerTest",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "AgentTaskPrerequisitesTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "AiServiceTest",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "ApplicationContractFormatTest",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "ArchitectureAgentServiceTest",
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "BackendAgentServiceTest",
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "CodeReviewAgentServiceTest",
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "CompilerGuidedGenerationTest",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "ContractDrivenApiClientGeneratorTest",
+        "tests": 12,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "ContractGenerationPlanTest",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "DatabaseAgentServiceTest",
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "DevOpsAgentServiceTest",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "FrontendAgentServiceTest",
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "FrontendWebsiteTest",
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "GenerationPolicyTest",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "GenerationProviderTest",
+        "tests": 15,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "RequirementAgentServiceTest",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "RequirementsCoverageTest",
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "StudioCompilerTest",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "StudioFoundationTest",
+        "tests": 13,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "StudioMigrationIT",
+        "tests": 12,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "StudioServiceTest",
+        "tests": 23,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "StudioWorkflowExecutionServiceTest",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "TestingAgentServiceTest",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "WebsiteBriefTest",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "WorkflowArtifactCheckpointTest",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "WorkflowArtifactServiceTest",
+        "tests": 24,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "WorkflowExecutionServiceTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "WorkflowServiceImplTest",
+        "tests": 13,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "WorkflowStageExecutionServiceTest",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "WorkflowTaskServiceImplTest",
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ],
+    "selectedPassedTests": [
+      "GenerationPolicyTest.policySelectionKeepsOrchestratedAgentsDistinctFromOfflineRules",
+      "GenerationPolicyTest.nativeOnlyAllowsLocalPlanningAndNeverFallsBack",
+      "GenerationPolicyTest.localPlanningUsesTheSelectedProviderWithoutAnyRemoteConfiguration",
+      "GenerationPolicyTest.nativeDeniesRemoteEvenWithBothAllowlistAndExplicitConsent",
+      "GenerationPolicyTest.inheritedNativeScopeCannotBeReplacedByLegacyAuthorization",
+      "GenerationPolicyTest.nativeRejectsOffHostOllamaAndCloudModelsBeforeDispatch",
+      "GenerationPolicyTest.hybridRequiresCurrentExplicitApprovalEvenForAllowlistedWorkflow",
+      "StudioCompilerTest.planOnlyEntryProducesTheSpecificationUsedByTheStudioBuild",
+      "StudioCompilerTest.restorePlanningReturnsTheValidatedSavedSpecification",
+      "StudioCompilerTest.versionedEditCanRestoreOriginalUnversionedFilesAndArchive",
+      "StudioServiceTest.nativeBuildCompilesAndPublishesWithoutCredentialsOrInference",
+      "StudioServiceTest.mockedPlannerProposalChangesTheGeneratedSpecificationAndSource",
+      "StudioServiceTest.rejectsOperatorPromptsAndSecretEchoes",
+      "StudioServiceTest.zeroBudgetBlocksBeforeDispatch",
+      "StudioServiceTest.malformedMockResponseStopsAtRepairLimit",
+      "StudioServiceTest.explicitOfflineRulesDoNotPrepareRemoteWorkOrInvokeAgents",
+      "StudioServiceTest.frontendRecoveryRequiresOwnershipPreparedAuthorizationAndSurvivesCancellationRules",
+      "StudioServiceTest.explicitOptInLinksAndPublishesOneStudioWorkflow",
+      "StudioServiceTest.cancellationReadsScalarWorkflowScopeBeforeLockingFreshBuild",
+      "StudioServiceTest.orchestrationIsNotCreatedWithoutExplicitOptIn",
+      "StudioServiceTest.assistedTemplateWorkflowCarriesHybridPolicyOnlyAfterOwnerApproval",
+      "StudioServiceTest.remoteGenerationCannotUseTheLegacyUnlinkedStudioPath",
+      "StudioServiceTest.plannerProviderFailureBlocksPublication",
+      "StudioServiceTest.failedCompilerCannotPromoteOrOverwriteParent",
+      "StudioServiceTest.rejectsArchiveTraversal",
+      "StudioServiceTest.agentSourceNeverFallsThroughToRulesWhenOrchestrationIsDisabled",
+      "StudioServiceTest.explicitAuthorizationStartsOnceAndGrantsOnlyThePreparedScope",
+      "StudioServiceTest.remoteAuthorizationRequiresProjectOwnership",
+      "StudioServiceTest.frontendRecoveryWithoutRemoteStartsImmediately",
+      "StudioServiceTest.duplicateAuthorizationCannotQueueThePreparedWorkflowTwice",
+      "StudioServiceTest.remoteEnabledStudioSubmissionPreparesTheExactWorkflowWithoutDispatch",
+      "StudioServiceTest.cancellationAfterAuthorizationStopsQueuedRemoteExecution",
+      "StudioServiceTest.cancellationOfPreparedWorkflowPreventsAuthorizationAndExecution"
+    ]
+  },
+  "node": {
+    "tests": 11,
+    "pass": 11,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "todo": 0,
+    "passedChecks": [
+      "new entities, status transitions and multiple collections derive from the request",
+      "capabilities compose without domain-specific project identifiers",
+      "validated mock planner patch preserves existing requirements",
+      "unknown code, commands, paths and invalid capabilities cannot pass the AI contract",
+      "incompatible field changes leave the initial model unchanged",
+      "native specification describes the actual record controls and stable storage slots",
+      "legacy specs restore unchanged and acquire the contract only on a new version",
+      "unsupported features are explicit even when some requirements compile",
+      "provider provenance is supplied outside the AI patch and never granted by it",
+      "contract rejects dangling field, page and relationship references",
+      "the compiler rejects an invalid TypeScript candidate in an independent fixture"
+    ]
+  },
+  "frontend": {
+    "tsconfigApp": "PASS",
+    "tsconfigNode": "PASS",
+    "productionBuild": "PASS",
+    "modules": 2304,
+    "artifactsSha256": {
+      "assets/animation-DZaCtEil.js": "fadd439903c295728eef97ec3b82d15a893609901df9c5d6db5a432a05a3b5da",
+      "assets/icons-B7Z7FPnK.js": "4035d56a46302b3f768837cd3824a1a91116e33de3f67a99ec87ec9530237b86",
+      "assets/index-B7JsWXlH.js": "a583f369f9932deb1628a7116a7b5f0bbe851e316ce04aa07d2e3465b2183b3b",
+      "assets/index-C5qTvc66.css": "3577ec105529ac7198f28d805fdac1d39be2dda657bc74473dd766498aff458c",
+      "assets/react-Cxd4JP_p.js": "24765dfc05ff7400483561b831d8be17c16fffc42df6ce6e2978c288160cb9e3",
+      "assets/rolldown-runtime-B0Z9INg1.js": "5e9b0d884d2ebb14e241ab38b43e41efb61bce2e74d71507b0b95b264fba4047",
+      "index.html": "ff3d944e502353ae7a1391d5a5e50ade6a153cf180cb01a949f55204671413a8"
+    }
+  },
+  "studioRestore": {
+    "baseline": "827bb1ed44319258cad3a5c7789e926e62881de0",
+    "fixture": "Synthetic collection, additive dashboard edit, legacy and v1 restores",
+    "legacyFileCount": 14,
+    "legacySourceSha256": "d2dd70a58624b9174b0db4d30fb1ff57a026dd8096360c227e19425692509db8",
+    "restoredLegacySourceSha256": "d2dd70a58624b9174b0db4d30fb1ff57a026dd8096360c227e19425692509db8",
+    "v1SourceSha256": "443c48b80de666764686805e0c3c89cb1ac222fb52a09dcefe4372b9fe323343",
+    "restoredV1SourceSha256": "443c48b80de666764686805e0c3c89cb1ac222fb52a09dcefe4372b9fe323343",
+    "exactSpecAndFileEquality": true
+  }
+}

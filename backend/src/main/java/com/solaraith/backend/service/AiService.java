@@ -55,6 +55,7 @@ public class AiService {
     private static final Logger LOG = LoggerFactory.getLogger(AiService.class);
     private final GenerationProvider ollama;
     private final GenerationProvider remote;
+    private final RemoteGenerationLimits limits;
     private final String modelName;
     private final Environment environment;
 
@@ -63,10 +64,16 @@ public class AiService {
             @Value("${spring.ai.ollama.chat.options.model:llama3.2}") String modelName, Environment environment,
             RemoteGenerationLimits limits, com.fasterxml.jackson.databind.ObjectMapper mapper) {
         this(new OllamaGenerationProvider(chatClientBuilder),
-                new OpenAiCompatibleGenerationProvider(environment, limits, mapper), modelName, environment);
+                new OpenAiCompatibleGenerationProvider(environment, limits, mapper), modelName, environment, limits);
     }
 
     AiService(GenerationProvider ollama, GenerationProvider remote, String modelName, Environment environment) {
+        this(ollama, remote, modelName, environment, null);
+    }
+
+    AiService(GenerationProvider ollama, GenerationProvider remote, String modelName, Environment environment,
+              RemoteGenerationLimits limits) {
+        this.limits = limits;
         this.ollama = ollama;
         this.remote = remote;
         this.modelName = modelName;
@@ -150,6 +157,7 @@ public class AiService {
             GenerationCapability capability, boolean artifact) {
         validatePrompt(prompt);
         Inference inference = artifact ? artifactInference(capability, path) : inference(capability, false);
+        if (limits != null) limits.checkDispatch(inference, path);
         GenerationProvider provider = inference.provider().equals("ollama") ? ollama : remote;
         if (provider == null || !inference.provider().equals(provider.id())) {
             throw new GenerationFailure(inference.provider(), "DISABLED", "Selected generation provider is unavailable.");

@@ -66,7 +66,7 @@ class StudioWorkflowExecutionService {
             model.putArray("collections");
             spec=model;
         } else {
-            agents.executeStudioAgent(workflowId,TaskStage.REQUIREMENT,context,null);
+            agentReport(workflowId,TaskStage.REQUIREMENT,context,null,progress);
             spec=planner.apply(input);
         }
         criteria=strings(spec.path("criteria"));
@@ -87,7 +87,7 @@ class StudioWorkflowExecutionService {
             model.set("architecture",design);
             model.set("modules",json.valueToTree(WebsiteBrief.labels(design)));
             model.putArray("routes").add(design.path("routes").asText());
-        } else agents.executeStudioAgent(workflowId,TaskStage.ARCHITECTURE,context,null);
+        } else agentReport(workflowId,TaskStage.ARCHITECTURE,context,null,progress);
         // Review and file provenance are release metadata added after this design is frozen.
         String specHash=AgentArtifactStore.sha256(encode(website?spec.path("architecture"):spec));
         specification=record(scope,architectureTask,Type.SPEC,List.of(requirement),
@@ -122,7 +122,7 @@ class StudioWorkflowExecutionService {
             inferred.add(FrontendWebsite.APP);
             ((ObjectNode)spec).set("inferredFiles",json.valueToTree(inferred));
         } else {
-            agents.executeStudioAgent(workflowId,TaskStage.FRONTEND,context,null);
+            agentReport(workflowId,TaskStage.FRONTEND,context,null,progress);
             compiled=compiler.compile(input,progress);
             if(!spec.equals(compiled.spec()))
                 throw new IllegalStateException("Compiled output does not match the validated application specification.");
@@ -161,7 +161,7 @@ class StudioWorkflowExecutionService {
             var acceptance=json.createArrayNode().add(input.path("prompt").asText());
             accepted.criteria().forEach(acceptance::add);
             tested=agents.testWebsite(testingTask,assets,encode(acceptance));
-        } else agents.executeStudioAgent(workflowId,TaskStage.TESTING,context,null);
+        } else agentReport(workflowId,TaskStage.TESTING,context,null,progress);
         boolean browser=website || input.path("browser").asBoolean(false);
         var tests=record(scope,testingTask,Type.TESTS,List.of(source,backend,database),
                 new Tests(true,true,true,browser?BrowserCheck.PASSED:BrowserCheck.DISABLED),began,null);
@@ -184,7 +184,7 @@ class StudioWorkflowExecutionService {
             if(!"APPROVE".equals(findings.path("verdict").asText()))
                 throw new IllegalArgumentException("Code review blocked publication. "+findings.path("findings").asText());
             ((ObjectNode)spec).set("review",findings);
-        } else reviewReport=agents.executeStudioAgent(workflowId,TaskStage.CODE_REVIEW,context,reviewSource(files));
+        } else reviewReport=agentReport(workflowId,TaskStage.CODE_REVIEW,context,reviewSource(files),progress);
         var review=record(scope,reviewTask,Type.REVIEW,List.of(requirement,specification,source,tests),
                 new Review(criteria,limitations,AgentArtifactStore.sha256(reviewReport)),began,website?reviewMeter:null);
         finish(workflowId,TaskStage.CODE_REVIEW,TaskStatus.COMPLETED,progress,website?
@@ -203,7 +203,7 @@ class StudioWorkflowExecutionService {
             byte[] archive=agents.packageWebsite(deliveryTask,files,manifest,checks);
             result=new StudioCompiler.Result(spec,StudioService.changes(files,input.path("current")),files,tested,archive);
         } else {
-            agents.executeStudioAgent(workflowId,TaskStage.DEVOPS,context,null);
+            agentReport(workflowId,TaskStage.DEVOPS,context,null,progress);
             result=compiled;
         }
         String preview=result.preview().serialize(json);
@@ -213,6 +213,16 @@ class StudioWorkflowExecutionService {
         progress.accept(stageName(TaskStage.DEVOPS),
                 "Verified preview and ZIP prepared · cloud deployment deferred.");
         return result;
+    }
+
+    // Auxiliary reports can use a different provider from the structured planner.
+    // Observe them separately without charging them to the planner's repair allowance.
+    private String agentReport(UUID workflowId, TaskStage stage, String context, String source,
+                               BiConsumer<String,String> progress) {
+        var meter = new WebsiteBrief.Meter(new ApplicationBuild());
+        String report = AiService.measure(meter, () -> agents.executeStudioAgent(workflowId,stage,context,source));
+        if (meter.attempts() > 0) progress.accept(stageName(stage)+" report",meter.summary());
+        return report;
     }
 
     private String implementationBrief(AgentArtifactStore.Scope scope,ObjectNode input,Ref requirements,Ref spec,Ref plan) {

@@ -10,6 +10,32 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class StudioCompilerTest {
+    @Test void versionedEditCanRestoreOriginalUnversionedFilesAndArchive() throws Exception {
+        var root=Path.of("").toAbsolutePath();
+        if(!Files.isRegularFile(root.resolve("backend/studio/build.mjs"))) root=root.getParent();
+        var json=new ObjectMapper();
+        var compiler=new StudioCompiler(json,root.toString());
+        var input=json.createObjectNode().put("name","Test inventory")
+                .put("key",UUID.randomUUID().toString()).put("prompt","Track tools with name and quantity.");
+        var original=compiler.compile(input,(stage,log)->{});
+        ObjectNode legacy=original.spec().deepCopy();
+        legacy.remove("sage");
+        input.set("previous",legacy);
+        input.set("base",original.files());
+        input.set("current",original.files());
+        input.put("prompt","Add a green dashboard");
+        var planned=compiler.plan(input);
+        var edit=compiler.compile(input,(stage,log)->{});
+        assertEquals(planned,edit.spec());
+        assertEquals(1,edit.spec().at("/sage/specificationVersion").asInt());
+        input.set("current",edit.files());
+        input.put("restore",true);
+        var restored=compiler.compile(input,(stage,log)->{});
+        assertEquals(legacy,restored.spec());
+        assertEquals(original.files(),restored.files());
+        assertArrayEquals(original.zip(),restored.zip());
+    }
+
     @Test void planOnlyEntryProducesTheSpecificationUsedByTheStudioBuild() throws Exception {
         Path current=Path.of("").toAbsolutePath().normalize();
         Path root=Files.isRegularFile(current.resolve("backend/studio/plan.mjs"))?current:current.getParent();

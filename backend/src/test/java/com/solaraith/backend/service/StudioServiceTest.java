@@ -87,6 +87,23 @@ class StudioServiceTest {
         verify(ai,never()).generateArtifact(any(),any(),any(),any());
     }
 
+    @Test void nativeBuildCompilesAndPublishesWithoutCredentialsOrInference() throws Exception {
+        Path root=Path.of("").toAbsolutePath();
+        if(!Files.isRegularFile(root.resolve("backend/studio/build.mjs"))) root=root.getParent();
+        var service=fixture(Runnable::run,new StudioCompiler(json,root.toString()));
+        service.submit(projectId,owner,new StudioService.Request(null,null,
+                "Track instruments with name, quantity and email. Require authentication.",false,StudioService.Mode.RULES));
+        var release=attempt.get();
+        assertEquals("COMPLETED",release.status,release.summary);
+        var spec=json.readTree(release.specification);
+        assertEquals("NATIVE",spec.at("/sage/provenance/policy").asText());
+        assertEquals("deterministic",spec.at("/sage/provenance/planning").asText());
+        assertEquals("authentication",spec.at("/sage/unsupported/0").asText());
+        assertTrue(json.readTree(release.files).get("README.md").asText().contains("Authentication is unavailable."));
+        assertTrue(release.archive.length>0);
+        verifyNoInteractions(ai,workflow,workflowExecution);
+    }
+
     @Test void orchestrationIsNotCreatedWithoutExplicitOptIn() {
         env.setProperty("SOLARAITH_INITIAL_REQUESTS","0");
         fixture().submit(projectId,owner,new StudioService.Request(null,null,"Track instruments",true));
@@ -150,6 +167,36 @@ class StudioServiceTest {
         verify(workflowExecution,never()).execute(any(),any(),any(),any(),any(),any(),any());
         assertEquals("CONSENT_REQUIRED",assertThrows(AiService.GenerationFailure.class,
                 ()->limits.withinWorkflow(projectId,response.workflowRunId(),limits::authorize)).category());
+    }
+
+    @Test void assistedTemplateWorkflowCarriesHybridPolicyOnlyAfterOwnerApproval() throws Exception {
+        env.setProperty("app.studio.orchestration.enabled","true");
+        env.setProperty("app.generation.remote.enabled","true");
+        var service=fixture();
+        doAnswer(call->{
+            Project project=call.getArgument(0);
+            ApplicationBuild build=call.getArgument(1);
+            var run=new WorkflowRun(project,WorkflowMode.STUDIO);
+            run.setId(UUID.randomUUID());
+            build.linkWorkflow(run);
+            return run;
+        }).when(workflow).prepare(any(),any());
+        var prepared=service.submitWithStatus(projectId,owner,
+                new StudioService.Request(null,null,"Build a catalog",true,StudioService.Mode.RULES));
+        assertTrue(prepared.authorizationRequired());
+        assertEquals("PREPARED",attempt.get().status);
+        assertThrows(IllegalArgumentException.class,()->service.authorizeAndStart(projectId,prepared.id(),owner,
+                new StudioService.RemoteAuthorization(false)));
+        verifyNoInteractions(ai,workflowExecution,compiler);
+        when(workflowExecution.execute(eq(owner),eq(projectId),eq(prepared.workflowRunId()),any(),any(),any(),any()))
+                .thenAnswer(call->{
+                    limits.authorize();
+                    assertEquals("HYBRID",call.<com.fasterxml.jackson.databind.JsonNode>getArgument(4).path("policy").asText());
+                    return new StudioCompiler.Result(json.createObjectNode(),json.createArrayNode(),json.createObjectNode(),
+                            new WebsitePreview("script","style"),new byte[]{1});
+                });
+        service.authorizeAndStart(projectId,prepared.id(),owner,new StudioService.RemoteAuthorization(true));
+        assertEquals("COMPLETED",attempt.get().status);
     }
 
     @Test void remoteGenerationCannotUseTheLegacyUnlinkedStudioPath() throws Exception {
@@ -402,6 +449,8 @@ class StudioServiceTest {
 
         assertEquals("COMPLETED",attempt.get().status);
         var specification=json.readTree(attempt.get().specification);
+        assertEquals("ollama",specification.at("/sage/provenance/planning").asText());
+        assertEquals("deterministic",specification.at("/sage/provenance/source").asText());
         assertTrue(specification.path("modules").toString().contains("loans"));
         assertEquals("green",specification.path("theme").asText());
         var source=json.readTree(attempt.get().files);

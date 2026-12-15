@@ -73,12 +73,22 @@ class RemoteGenerationLimits {
     }
 
     void withinWorkflow(UUID projectId, UUID workflowId, Runnable work) {
+        withinWorkflow(projectId, workflowId, GenerationPolicy.ADVANCED, work);
+    }
+
+    void withinWorkflow(UUID projectId, UUID workflowId, GenerationPolicy policy, Runnable work) {
+        // A helper (including an inherited provider thread) must not replace a
+        // restricted worker with the legacy default or a different consent scope.
+        var parent = current.get();
+        if (parent != null && parent.policy != GenerationPolicy.ADVANCED) {
+            throw rejection("CONFIGURATION", "Cannot nest workflows inside native or hybrid generation.");
+        }
         // All three dispatchers enter here, including local and Rules executions.
         try (var fence = ProjectExecutionFence.enter(db, projectId)) {
             // A cancelled job can remain in the executor until after deletion commits.
             if (db != null && !Boolean.TRUE.equals(db.queryForObject(
                     "select exists(select from projects where id=?)", Boolean.class, projectId))) return;
-            runScoped(new Execution(new Scope(projectId, workflowId), fence), work);
+            runScoped(new Execution(new Scope(projectId, workflowId), fence, policy), work);
         }
     }
 
@@ -145,17 +155,32 @@ class RemoteGenerationLimits {
     }
 
     void authorize() {
+        Execution execution = current.get();
+        if (execution != null && execution.policy == GenerationPolicy.NATIVE) {
+            throw rejection("DISABLED", "Native generation cannot use a remote provider. Select local Ollama or disable AI-assisted planning.");
+        }
         if (!enabled()) {
             throw rejection("DISABLED", "Remote generation is disabled.");
         }
-        Execution execution = current.get();
-        String allowed = environment.getProperty(ROOT + "allowed-workflows", "");
-        if (execution == null || !execution.active || revoked.contains(execution.scope)
-                || !explicitlyApproved.contains(execution.scope)
-                        && java.util.Arrays.stream(allowed.split(",")).map(String::strip)
-                                .noneMatch(execution.scope.permission()::equals)) {
+        if (execution == null || !execution.active || revoked.contains(execution.scope) || !approved(execution)) {
             throw rejection("CONSENT_REQUIRED", "External generation requires explicit approval for this project and workflow.");
         }
+    }
+
+    private boolean approved(Execution execution) {
+        if (explicitlyApproved.contains(execution.scope)) return true;
+        if (execution.policy != GenerationPolicy.ADVANCED) return false;
+        String allowed = environment.getProperty(ROOT + "allowed-workflows", "");
+        return java.util.Arrays.stream(allowed.split(",")).map(String::strip).anyMatch(execution.scope.permission()::equals);
+    }
+
+    void checkDispatch(AiService.Inference inference, String path) {
+        var execution = current.get();
+        if (execution == null || execution.policy == GenerationPolicy.ADVANCED) return;
+        if (!execution.active) throw rejection("CANCELLED", "Generation has ended.");
+        boolean local = "ollama".equals(inference.provider());
+        if (!local || execution.policy == GenerationPolicy.HYBRID) authorize();
+        if (local) execution.policy.checkLocal(environment, inference, path);
     }
 
     boolean geminiFreeTier() {
@@ -484,9 +509,12 @@ class RemoteGenerationLimits {
 
         private final ProjectExecutionFence fence;
 
-        private Execution(Scope scope, ProjectExecutionFence fence) {
+        private final GenerationPolicy policy;
+
+        private Execution(Scope scope, ProjectExecutionFence fence, GenerationPolicy policy) {
             this.scope = scope;
             this.fence = fence;
+            this.policy = java.util.Objects.requireNonNull(policy);
         }
     }
 
