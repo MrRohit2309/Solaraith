@@ -33,6 +33,8 @@ async function proof(name,focus=reviewPanel().getByRole('heading',{level:3})) {
   await page.screenshot({path:dir+'/'+name+'.png'});
 }
 const calls=[];
+const nativeTest=process.argv[3]==='--native';
+let inferenceRequests=0;
 const deletionTest=process.argv[3]==='--deletion';
 let freeze=false;
 let barrier;
@@ -43,6 +45,8 @@ function holdNextInference() {
   return {release:release.resolve,started:reached.promise};
 }
 const mock=createServer(async(req,res)=>{
+  inferenceRequests++;
+  if(nativeTest){res.writeHead(403);res.end();return;}
   try {
     assert.equal(req.url,'/api/chat');let body='';for await(const chunk of req)body+=chunk;
     const data=JSON.parse(body);assert.equal(data.model,'phase1-taskflow');
@@ -104,7 +108,8 @@ async function boot(remote=false) {
     DB_USERNAME:'review',DB_PASSWORD:dbPassword,JWT_SECRET:tokenKey,JPA_DDL_AUTO:'validate',
     OLLAMA_BASE_URL:'http://127.0.0.1:19533',OLLAMA_MODEL:'phase1-taskflow',SOLARAITH_REMOTE_ENABLED:String(remote),
     SOLARAITH_STUDIO_ORCHESTRATION_ENABLED:String(deletionTest),
-    SOLARAITH_MOCK_INFERENCE:'true',SOLARAITH_STAGE_REVIEWS:'true',SOLARAITH_WEBSITE_MAX_ATTEMPTS:'1',
+    SOLARAITH_REMOTE_ENDPOINT:'http://127.0.0.1:19533/v1/chat/completions',
+    SOLARAITH_MOCK_INFERENCE:String(!nativeTest),SOLARAITH_STAGE_REVIEWS:'true',SOLARAITH_WEBSITE_MAX_ATTEMPTS:'1',
     SOLARAITH_WEBSITE_DETERMINISTIC_STYLING:'true',SOLARAITH_WEBSITE_TOOLING_ROOT:root,CORS_ALLOWED_ORIGINS:origin
   },'backend');
   await until(async()=>{assert.equal(backend.exitCode,null,'isolated backend exited');return fetch(api+'/auth/me').then(r=>r.status===401).catch(()=>false)},'isolated backend');
@@ -184,11 +189,15 @@ async function inspectRelease(releasePath,front,zipSha) {
   assert.deepEqual(await json(releasePath+'/preview'),approved.preview);
   const button=page.getByRole('button',{name:'Download ZIP',exact:true});
   await button.waitFor();
-  await page.frameLocator('iframe:not([data-candidate-path])').getByText(/Cream theme/).waitFor();
-  await proof('06-release',button);
+  const released=page.frameLocator('iframe:not([data-candidate-path])');
+  if(nativeTest)await released.getByLabel('Owner',{exact:true}).waitFor();
+  else {
+    await released.getByText(/Cream theme/).waitFor();
+    await proof('06-release',button);
+  }
   const downloading=page.waitForEvent('download');
   await button.click();
-  const archive=dir+'/TaskFlow.zip';
+  const archive=dir+(nativeTest?'/Native.zip':'/TaskFlow.zip');
   await (await downloading).saveAs(archive);
   assert.equal(sha(readFileSync(archive)),zipSha);
   const entries=execFileSync('unzip',['-Z1',archive],{encoding:'utf8'}).trim().split('\n');
@@ -200,12 +209,14 @@ async function inspectRelease(releasePath,front,zipSha) {
 }
 try{
   mock.listen(19533,'127.0.0.1');await once(mock,'listening');
-  await boot();
+  await boot(nativeTest);
   web=child(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','19532','--strictPort','--outDir',dir+'/web'],
     {PATH:process.env.PATH,HOME:dir},'web');
   await until(()=>fetch(origin).then(r=>r.ok).catch(()=>false),'frontend');
   const user=await account();token=user.token;
-  if(deletionTest) {
+  if(nativeTest) {
+    await verifyNative(user);
+  } else if(deletionTest) {
     const {verifyDeletion}=await import('./project-deletion.mjs');
     await verifyDeletion({sql,request,json,account,decision,until,pass,dir,holdNextInference,
       dashboard:async()=>{await openBrowser(user);return page;}});
@@ -218,6 +229,7 @@ try{
 }catch(error){
   console.error('Acceptance stopped.',{browserConnected:browser?.isConnected(),pageClosed:page?.isClosed()});
   if(page&&!page.isClosed()&&browser?.isConnected()){
+    if(nativeTest)console.error('Candidate:',(await page.frameLocator('iframe[data-candidate-path]').locator('main').innerText({timeout:1000}).catch(()=>'' )).slice(0,300));
     console.error('Review panel:',(await reviewPanel().innerText({timeout:1500}).catch(()=>'' )).slice(0,700));
   }
   throw error;
@@ -419,4 +431,211 @@ async function verifyStageReview(user) {
   writeFileSync(dir+'/acceptance.json',JSON.stringify({checks,mockCalls:calls,release:release.id,zipSha,
     ledgerBefore,ledgerAfter:ledger(),approved:approved.map(({stage,id,number,digest,inputs})=>({stage,id,number,digest,inputs}))},null,2)+'\n');
   console.log(checks.length+' checks passed');
+}
+
+async function verifyNative(user) {
+  const archive=()=>sql("select md5(coalesce(string_agg(row_to_json(a)::text,'|' order by workflow_id),'')) from remote_generation_archive a");
+  const archived=archive();
+  const prompt='Task management dashboard. Task creation, editing and deletion. Task title, description, priority and status. Task completion tracking. Search and filtering. Browser localStorage persistence. React and TypeScript frontend. No backend API or external database.';
+  await openBrowser(user);
+  await page.goto(origin+'/dashboard/new');
+  await page.locator('#new-project-workflow-mode').selectOption('NATIVE');
+  await page.getByPlaceholder('e.g. Internship Management System').fill('SAGE Interactive TaskFlow');
+  await page.locator('textarea').first().fill(prompt);
+  await page.getByRole('button',{name:'Build application',exact:true}).click();
+  await reviewPanel().waitFor();
+  project=await page.evaluate(()=>sessionStorage.getItem('solaraith_selected_project_id'));
+  const base='/projects/'+project+'/builds';
+  [build]=await json(base);path=base+'/'+build.id;
+  const first=await stage('REQUIREMENT');
+  assert.equal(build.generator,'Interactive · Native');
+  assert.equal((await post('authorize',decision(first))).status,409);
+  assert.equal(inferenceRequests,0);
+  pass('Explicit Native selection works without credentials or an LLM and rejects remote authorization');
+  const summary=()=>reviewPanel().locator('[aria-label="Native specification"]');
+  await summary().getByText(/Change and filter status/).waitFor();
+  assert.equal((await details()).history.length,1);
+  pass('Structured requirements visible in Chrome with Architecture gated');
+  await feedback('Add a Due Date field');await uiClick('Request Changes');
+  const updated=async name=>until(async()=>{
+    const r=await stage(name);
+    return r.number===2?r:false;
+  },name+' revision 2');
+  const req=await updated('REQUIREMENT');
+  const data=(await revision(req)).requirements;
+  assert.deepEqual(data.entity.fields,['Title','Description','Priority','Status','Due Date']);
+  assert.equal((await post('approve',decision(first))).status,409);
+  pass('Requirement feedback appends Due Date and supersedes revision one');
+  await browser.close();await stop(backend);await boot(true);await openBrowser(user);
+  await summary().getByText(/Record Due Date/).waitFor();
+  assert.deepEqual(await stage('REQUIREMENT'),req);
+  assert.equal((await details()).history.length,2);
+  pass('Restart preserves Native policy and exact waiting revision without advancing');
+  const peer=await account();
+  assert.equal((await request(path+'/review/revisions/'+req.id,{auth:peer.token})).status,404);
+  assert.equal((await request(path+'/review/approve',{auth:peer.token,body:decision(req)})).status,404);
+  pass('Another owner cannot read or approve a Native candidate');
+  const duplicate=decision(req);
+  assert.ok((await Promise.all([post('approve',duplicate),post('approve',duplicate)])).every(r=>r.ok));
+  const original=await stage('ARCHITECTURE');
+  const v1=await revision(original);
+  assert.deepEqual(v1.requirementRef,{id:req.id,digest:req.digest});
+  assert.deepEqual(v1.specification.collections,[data.entity]);
+  assert.equal((await details()).history.filter(h=>h.stage==='ARCHITECTURE').length,1);
+  pass('Duplicate decision creates exactly one Architecture bound to approved requirements');
+  await summary().getByText(/SAGE v1/).waitFor();
+  await feedback('Add an Owner field');await uiClick('Request Changes');
+  const arch=await updated('ARCHITECTURE'),design=await revision(arch);
+  const spec=design.specification;
+  const fields=spec.sage.entities[0].fields;
+  assert.deepEqual(fields.slice(0,-1),v1.specification.sage.entities[0].fields);
+  assert.equal(fields.at(-1).name,'Owner');
+  assert.equal(sha(JSON.stringify(spec)),design.specificationHash);
+  assert.deepEqual(spec.sage.provenance,{policy:'NATIVE',planning:'deterministic',source:'deterministic'});
+  assert.deepEqual(spec.routes,['records-0','dashboard']);
+  await summary().getByText(/Owner \(text\)/).waitFor();
+  assert.ok(!(await details()).history.some(h=>h.stage==='FRONTEND'));
+  assert.equal((await post('approve',decision(original))).status,409);
+  pass('Architecture revision adds Owner with stable previous IDs and Frontend still gated');
+  await browser.close();
+  const approvals=await Promise.all([post('approve',decision(arch)),post('approve',decision(arch))]);
+  assert.deepEqual(approvals.map(r=>r.status).sort(),[200,409]);
+  pass('Concurrent approvals admit one winner');
+  const running=await stage('FRONTEND','RUNNING');
+  assert.ok((await post('cancel',decision(running))).ok);
+  const failed=await stage('FRONTEND','FAILED');
+  assert.ok((await post('resume',decision(failed))).ok);
+  assert.ok((await post('retry',decision(failed))).ok);
+  const front=await stage('FRONTEND'),created=await revision(front);
+  assert.equal(front.number,2);
+  assert.equal((await request(path+'/review/revisions/'+running.id)).status,404);
+  assert.equal(sql("select count(*) from workflow_agent_artifacts where stage_revision_id='"+running.id+"'"),'0');
+  pass('Cancelled compilation cannot publish a candidate or handoff after retry');
+  assert.deepEqual(created.architectureRef,{id:arch.id,digest:arch.digest});
+  assert.equal(created.specificationHash,design.specificationHash);
+  const model=JSON.parse(created.source['src/model.json']);
+  for(const k of Object.keys(model))assert.deepEqual(model[k],spec[k]);
+  pass('Exact approved revision, digest, routes and fields drive compiled React source');
+  await openBrowser(user);
+  const app=page.frameLocator('iframe[data-candidate-path]');
+  const label=name=>app.getByLabel(name,{exact:true});
+  const button=name=>app.getByRole('button',{name,exact:true});
+  async function add(title) {
+    for(const [field,value] of Object.entries({Title:title,Description:'Review demo',Priority:'High','Due Date':'2026-12-18',Owner:'Alex'}))
+      await label(field).fill(value);
+    await button('Add record').press('Enter');
+    await app.getByText(title,{exact:true}).waitFor();
+  }
+  await add('Zebra');await add('Alpha');
+  const cards=app.locator('article');
+  const zebra=cards.filter({hasText:'Zebra'});
+  assert.match(await zebra.innerText(),/2026-12-18 · Alex/);
+  await zebra.getByText('Edit',{exact:true}).press('Enter');
+  await label('Owner').fill('Sam');await button('Save changes').press('Enter');
+  await zebra.getByText(/Sam/).waitFor();
+  await label('Move Zebra').selectOption('Done');
+  pass('Candidate Chrome preview creates tasks, edits Owner and tracks completion');
+  await label('Search').fill('Sam');assert.equal(await cards.count(),1);
+  await label('Search').fill('');await label('Status filter').selectOption('Done');
+  assert.equal(await cards.count(),1);assert.equal(await zebra.count(),1);
+  await label('Status filter').selectOption('');await button('Sort A–Z').press('Enter');
+  assert.equal(await cards.first().locator('h3').innerText(),'Alpha');
+  pass('Search across revised fields, status filtering and title sort work');
+  await page.reload();await zebra.waitFor();
+  assert.equal(await label('Move Zebra').inputValue(),'Done');
+  assert.match(await zebra.innerText(),/Sam/);
+  await zebra.getByText('Delete',{exact:true}).press('Enter');await button('Confirm delete').press('Enter');
+  await zebra.waitFor({state:'detached'});
+  await button('Overview').press('Enter');
+  await app.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+  assert.equal(await cards.filter({hasText:'Tasks'}).locator('h2').innerText(),'1');
+  pass('Reload preserves records and status, confirmed deletion updates dashboard count');
+  await browser.close();
+  let current=front;
+  for(const next of ['BACKEND','DATABASE','TESTING','CODE_REVIEW','DEVOPS']) {
+    assert.ok(!(await details()).history.some(r=>r.stage===next));
+    assert.ok((await post('approve',decision(current))).ok);
+    current=await stage(next);
+    const output=await revision(current);
+    if(next==='TESTING')assert.deepEqual(output.checks,{typecheck:true,bundle:true,regression:true,browser:'PASSED'});
+    if(['BACKEND','DATABASE'].includes(next))assert.match(output.reason,/deferred/);
+    if(next==='CODE_REVIEW')assert.ok(output.review.verifiedModelProperties.includes('collections'));
+    pass(next+' waits for approval and produces a deterministic review candidate');
+  }
+  assert.ok(!(await json(base)).some(b=>b.number));
+  const zipSha=(await revision(current)).delivery.archiveHash;
+  assert.ok((await post('approve',decision(current))).ok);
+  const release=(await json(base)).find(b=>b.number===1);
+  assert.deepEqual(JSON.parse(release.specification),spec);
+  await openBrowser(user);
+  await inspectRelease(base+'/'+release.id,front,zipSha);
+  const approvalsNow=(await details()).history.filter(r=>r.current&&r.state==='APPROVED');
+  assert.equal(approvalsNow.length,8);
+  assert.equal(sql("select count(*) from workflow_agent_artifacts where build_id='"+build.id+"' and (generation_method<>'DETERMINISTIC' or ai_usage is not null)"),'0');
+  pass('All eight stages approved, exact release specification retained and no AI usage recorded');
+  const impact=await json(path+'/review/revisions/'+req.id+'/impact');
+  assert.equal(impact.revisions.length,7);
+  assert.ok((await post('reopen',decision(req,{impact:impact.digest,feedback:'Use green'}))).ok);
+  const replacement=await stage('REQUIREMENT');
+  assert.equal((await details()).history.filter(r=>r.current).length,1);
+  assert.deepEqual(await revision(arch),design);
+  assert.equal((await post('approve',decision(arch))).status,409);
+  assert.equal(sha(Buffer.from(await (await request(base+'/'+release.id+'/zip')).arrayBuffer())),zipSha);
+  pass('Reopening invalidates seven downstream heads and retains approved history and release bytes');
+  for(const name of (await details()).stages) {
+    const head=await stage(name);
+    if(name==='ARCHITECTURE') {
+      const next=await revision(head);
+      assert.deepEqual(next.requirementRef,{id:replacement.id,digest:replacement.digest});
+      assert.equal(next.specification.theme,'green');
+      assert.deepEqual(next.specification.collections,[data.entity]);
+    }
+    assert.ok((await post('approve',decision(head))).ok);
+  }
+  const newer=(await json(base)).find(b=>b.number===2);
+  assert.equal(JSON.parse(newer.specification).theme,'green');
+  assert.equal((await request(base,{body:{mode:'RULES',prompt:'Change the theme.',parent:newer.id}})).status,409);
+  pass('A new release requires fresh approvals and a direct Rules edit cannot bypass review');
+  const restored=await json(base,{body:{mode:'RULES',parent:newer.id,restore:release.id}});
+  const saved=await until(async()=>{
+    const row=(await json(base)).find(b=>b.id===restored.id);
+    return row?.finished && row;
+  },'historical release restore');
+  assert.equal(saved.status,'COMPLETED');
+  assert.equal(saved.restoredFrom,release.id);
+  assert.deepEqual(JSON.parse(saved.specification),spec);
+  assert.deepEqual(await json(base+'/'+saved.id+'/source'),created.source);
+  assert.deepEqual(await json(base+'/'+saved.id+'/preview'),created.preview);
+  assert.equal(sha(Buffer.from(await (await request(base+'/'+saved.id+'/zip')).arrayBuffer())),zipSha);
+  pass('Restoring Native version one after a second release reproduces its specification, source, preview and ZIP');
+
+  const other=await json('/projects',{body:{name:'Unsupported fixture',description:'Task list',studio:true}});
+  const second='/projects/'+other.id+'/builds';
+  const submitted=await json(second+'/reviews',{body:{prompt:'Task dashboard with Stripe payments.',policy:'NATIVE'}});
+  path=second+'/'+submitted.id;
+  const gap=await stage('REQUIREMENT');
+  assert.ok((await revision(gap)).requirements.unsupported.some(s=>/payments/i.test(s)));
+  assert.equal((await post('approve',decision(gap))).status,409);
+  pass('Unsupported payments explicitly reported and blocked at approval');
+  assert.equal((await request(path+'/review/revisions/'+arch.id)).status,404);
+  assert.equal((await post('approve',decision(arch))).status,409);
+  pass('Cross-workflow reads and approvals rejected for the same owner');
+  assert.ok((await post('changes',decision(gap,{feedback:'Replace requirements: Manage tasks.'}))).ok);
+  const clean=await updated('REQUIREMENT');
+  assert.ok((await post('approve',decision(clean))).ok);
+  const corrupt=await stage('ARCHITECTURE');
+  // Corrupt this disposable candidate with a matching DB digest. The typed spec handoff must still disagree.
+  sql("update studio_stage_revisions set output=replace(output,'Title','Altered'),digest=encode(sha256(convert_to(replace(output,'Title','Altered'),'UTF8')),'hex') where id='"+corrupt.id+"'");
+  const changed=await stage('ARCHITECTURE');
+  assert.notEqual(changed.digest,corrupt.digest);
+  assert.equal((await post('approve',decision(changed))).status,409);
+  assert.ok(!(await details()).history.some(r=>r.stage==='FRONTEND'));
+  assert.ok((await post('cancel',decision(changed))).ok);
+  pass('Rehashed tampered architecture rejected before compilation');
+  assert.deepEqual(errors,[]);
+  assert.equal(inferenceRequests,0);assert.equal(ledger(),ledgerBefore);assert.equal(archive(),archived);
+  pass('Zero inference endpoint requests, no browser errors and unchanged live and archive accounting fingerprints');
+  writeFileSync(dir+'/native.json',JSON.stringify({checks,inferenceRequests,ledgerUnchanged:true,archiveUnchanged:true,
+    specificationHash:design.specificationHash,zipSha,approved:approvalsNow.map(({stage,number,digest})=>({stage,number,digest}))},null,2)+'\n');
+  console.log(checks.length+' Native checks passed');
 }

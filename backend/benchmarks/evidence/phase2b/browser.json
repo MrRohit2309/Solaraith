@@ -1,0 +1,150 @@
+{
+  "native": {
+    "checks": [
+      "Explicit Native selection works without credentials or an LLM and rejects remote authorization",
+      "Structured requirements visible in Chrome with Architecture gated",
+      "Requirement feedback appends Due Date and supersedes revision one",
+      "Restart preserves Native policy and exact waiting revision without advancing",
+      "Another owner cannot read or approve a Native candidate",
+      "Duplicate decision creates exactly one Architecture bound to approved requirements",
+      "Architecture revision adds Owner with stable previous IDs and Frontend still gated",
+      "Concurrent approvals admit one winner",
+      "Cancelled compilation cannot publish a candidate or handoff after retry",
+      "Exact approved revision, digest, routes and fields drive compiled React source",
+      "Candidate Chrome preview creates tasks, edits Owner and tracks completion",
+      "Search across revised fields, status filtering and title sort work",
+      "Reload preserves records and status, confirmed deletion updates dashboard count",
+      "BACKEND waits for approval and produces a deterministic review candidate",
+      "DATABASE waits for approval and produces a deterministic review candidate",
+      "TESTING waits for approval and produces a deterministic review candidate",
+      "CODE_REVIEW waits for approval and produces a deterministic review candidate",
+      "DEVOPS waits for approval and produces a deterministic review candidate",
+      "Studio displays the approved preview and its downloaded ZIP matches every approved source file",
+      "All eight stages approved, exact release specification retained and no AI usage recorded",
+      "Reopening invalidates seven downstream heads and retains approved history and release bytes",
+      "A new release requires fresh approvals and a direct Rules edit cannot bypass review",
+      "Restoring Native version one after a second release reproduces its specification, source, preview and ZIP",
+      "Unsupported payments explicitly reported and blocked at approval",
+      "Cross-workflow reads and approvals rejected for the same owner",
+      "Rehashed tampered architecture rejected before compilation",
+      "Zero inference endpoint requests, no browser errors and unchanged live and archive accounting fingerprints"
+    ],
+    "inferenceRequests": 0,
+    "ledgerUnchanged": true,
+    "archiveUnchanged": true,
+    "specificationHash": "e9c449b8f7339485cdcccee68c0406923e48eee6f9845717ef5b05275bbf9141",
+    "zipSha": "ea0ccd063e3796eb294d8be01ec5dd192f4de4c2f633d9ae6a59cccf568bcea2",
+    "approved": [
+      {
+        "stage": "REQUIREMENT",
+        "number": 2,
+        "digest": "548c0ba82dcf7877423023b41b2f79071299c3516ed1a122378f81ce1048be4b"
+      },
+      {
+        "stage": "ARCHITECTURE",
+        "number": 2,
+        "digest": "aab564113c93511dca46d5c3fc333ce770d932c0242370713aeb351a70f70bb7"
+      },
+      {
+        "stage": "FRONTEND",
+        "number": 2,
+        "digest": "c6278558d8702adc5d1c6577929a8a787b31868cb13db3d57b85e343a9c58565"
+      },
+      {
+        "stage": "BACKEND",
+        "number": 1,
+        "digest": "f128992402a624c08c7f915de8f5c75b6881fd81ff39e0ad42720a9b19b1548f"
+      },
+      {
+        "stage": "DATABASE",
+        "number": 1,
+        "digest": "05e6f2f464cd738bb3d93990c9590814c5ad64521c9a33c830c4124ece012fb2"
+      },
+      {
+        "stage": "TESTING",
+        "number": 1,
+        "digest": "9758fa925d6022c3696d5be13e86d32abc134c408a6665eaac3db22d8f36dd65"
+      },
+      {
+        "stage": "CODE_REVIEW",
+        "number": 1,
+        "digest": "0ed8d3158b803b91606b5ffa005391abd46f13897b8fee183424d7ba3e3d625f"
+      },
+      {
+        "stage": "DEVOPS",
+        "number": 1,
+        "digest": "10a4356db51d55b274beb7a8642ea6f5c0d7abbe8edf422317207d9bfd263cea"
+      }
+    ]
+  },
+  "phase1": {
+    "inference": "Loopback mock",
+    "checks": [
+      "Requirement executes and pauses with seven stages waiting",
+      "Architecture stays idle without approval",
+      "Cross-owner reads and decisions rejected",
+      "Browser refresh preserves revision",
+      "Command Center opens the persisted project and review",
+      "Dispatcher releases its execution lock during human review",
+      "Backend restart preserves approval wait without replay",
+      "New authenticated browser session resumes the same review",
+      "Legacy execution, recovery, status and delivery entry points reject this run",
+      "Feedback reruns Requirement only with a new revision identity and digest",
+      "Previous validated output remains readable",
+      "Stale revision and mismatched current digest rejected",
+      "Queued dispatch and decision survive process death before claim, with exact approved inputs",
+      "Duplicate decisions advance exactly one stage",
+      "Concurrent approval and feedback have one winner",
+      "Validated candidate preview and source available before numbered release",
+      "Frontend revision applies feedback and preserves earlier source",
+      "Owner views revised source and original preview via history, while another user cannot read either candidate endpoint",
+      "Failed revision has no candidate and previous validated version survives",
+      "Two browser-only deferrals require separate acknowledgements",
+      "Testing executes real compiler, build and browser checks",
+      "DevOps prepares delivery and waits for final approval",
+      "Final approval publishes exactly the reviewed ZIP",
+      "Studio displays the approved preview and its downloaded ZIP matches every approved source file",
+      "All eight approved stage heads resolve their dependency UUIDs and digests",
+      "Reopen previews the seven dependent approvals",
+      "Confirmed reopening atomically supersedes downstream approvals",
+      "Interrupted dispatch recovered and explicitly retried once",
+      "Published preview survives failed revision and retry",
+      "Cancellation blocks execution and resume restores the waiting candidate",
+      "Reopening preserves the prior numbered release",
+      "Legacy non-interactive workflow creation and reads remain compatible",
+      "Historical Rules and AI Agent Development builds retain their source",
+      "Pre-migration owner can log in and read all three historical workflow modes",
+      "Engineering approval cannot authorize inference; explicit consent releases only the loopback fixture",
+      "Existing remote ledger byte fingerprint unchanged during mock run",
+      "Dashboard and candidate previews produced no page errors"
+    ],
+    "zipSha": "07687964261adaa6fb903d394cb37f9d7fa7053844c0e4180990f5c279f06ca1",
+    "ledgerUnchanged": true
+  },
+  "deletion": {
+    "inference": "Loopback mock and deterministic Studio",
+    "checks": [
+      "Cross-owner deletion returns 404 and leaves the owner record intact",
+      "Empty project deletion",
+      "Legacy workflow deletion removes linked and unlinked files, logs and tasks",
+      "Pre-ledger remote evidence is reconstructed before deleting logs",
+      "Concurrent workflow row lock returns conflict before state changes and releases cleanly",
+      "Paused human review is deletable even with its enclosing workflow marked running",
+      "Real legacy execution and queued Rules submission both reject deletion",
+      "Legacy cancellation cannot race deletion while execution drains",
+      "A worker in another project does not block deletion",
+      "Native release persists its policy and deletes without creating remote usage",
+      "Cancelled legacy project and completed Rule-Based Studio release deletion",
+      "Active automatic Studio returns conflict and cancelled Studio can be removed after drain",
+      "Linked automatic Studio deletion removes nine typed handoffs",
+      "Failed linked Studio deletion",
+      "Review worker holds its project through cancellation and permits deletion after exit",
+      "Interactive revision still waits for approval before architecture and publication",
+      "Injected last-statement failure rolls back every child deletion and accounting change",
+      "Dashboard displays actionable HTTP 409 and keeps the confirmation open",
+      "Dashboard retry deletes interactive revisions, decisions, linked workspace and numbered release",
+      "Retired scope keeps exact request, token, cost, file, backoff, timestamp and blocking counters",
+      "Unrelated owners, projects, application builds and live ledger preserved"
+    ]
+  }
+}

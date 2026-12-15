@@ -132,7 +132,7 @@ function SelectField({
 export default function NewProject() {
   const navigate = useNavigate();
 
-  const [workflowMode, setWorkflowMode] = useState<WorkflowMode | "AGENTS" | "REVIEW">("AGENTS");
+  const [workflowMode, setWorkflowMode] = useState<WorkflowMode | "AGENTS" | "REVIEW" | "NATIVE">("AGENTS");
   const [ai,setAi] = useState(false);
   const location = useLocation();
   const [projectName, setProjectName] = useState<string>(location.state?.name ?? "");
@@ -155,7 +155,7 @@ export default function NewProject() {
     }).catch(()=>{});
     return ()=>controller.abort();
   },[]);
-  const versioned=workflowMode==="REVIEW" || workflowMode==="STUDIO" || workflowMode==="AGENTS";
+  const versioned=workflowMode==="NATIVE" || workflowMode==="REVIEW" || workflowMode==="STUDIO" || workflowMode==="AGENTS";
   const canGenerate =
     (versioned || projectName.trim().length > 2) &&
     description.trim().length > 10;
@@ -177,8 +177,8 @@ export default function NewProject() {
       setSavedDraft({ id: project.id, name, description: requirements, mode:workflowMode });
       sessionStorage.setItem("solaraith_selected_project_id", project.id);
 
-      if (workflowMode==="REVIEW") {
-        await startReview(project.id,requirements);
+      if (workflowMode==="REVIEW" || workflowMode==="NATIVE") {
+        await startReview(project.id,requirements,null,workflowMode==="NATIVE"?"NATIVE":undefined);
       } else if (workflowMode==="STUDIO" || workflowMode==="AGENTS") {
         await submitBuild(project.id,requirements,null,null,workflowMode==="STUDIO" && ai,workflowMode==="AGENTS"?"AGENTS":"RULES");
       } else if (!retry || (await getWorkflows(project.id)).length === 0) {
@@ -368,14 +368,16 @@ export default function NewProject() {
             <div className="mt-7">
               <label htmlFor="new-project-workflow-mode" className="block text-sm font-semibold">Workflow mode</label>
               <select id="new-project-workflow-mode" value={workflowMode} disabled={isGenerating || generated}
-                onChange={event => setWorkflowMode(event.target.value as WorkflowMode | "AGENTS" | "REVIEW")}
+                onChange={event => setWorkflowMode(event.target.value as WorkflowMode | "AGENTS" | "REVIEW" | "NATIVE")}
                 className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-sm">
                 {reviews&&<option value="REVIEW">Interactive eight-agent development</option>}
+                {reviews&&<option value="NATIVE">Native interactive · approved specification</option>}
                 <option value="AGENTS">AI Agent Development · automatic</option>
                 <option value="STUDIO">Rule-Based Studio · versioned</option>
                 <option value="FULL_STACK">Full-stack application</option>
                 <option value="FRONTEND_FIRST">Website · legacy</option>
               </select>
+              {workflowMode==="NATIVE" && <p>Review all eight stages without AI inference. Build a task list or one editable collection with browser storage. Try “Track samples with name, quantity and status”.</p>}
               {workflowMode==="REVIEW" && <p>Review each browser application stage before the next agent starts.</p>}
               {workflowMode==="AGENTS" && <p className="mt-3 text-sm">The Frontend Agent writes React source from the team’s requirements and design. Browser-only builds include testing, review, version history and ZIP delivery. Remote work requires approval.</p>}
               {workflowMode==="STUDIO" && <div className="mt-4 space-y-2 text-sm">
@@ -544,7 +546,7 @@ export default function NewProject() {
                       </p>
 
                       <p className="mt-0.5 truncate text-[10px] text-[var(--muted-foreground)]">
-                        {workflowMode==="AGENTS" && [3,4].includes(index)?"Deferred for browser-only applications":agent.description}
+                        {(workflowMode==="AGENTS"||workflowMode==="NATIVE") && [3,4].includes(index)?"Deferred for browser-only applications":agent.description}
                       </p>
                     </div>
 

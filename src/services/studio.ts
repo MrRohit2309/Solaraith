@@ -45,8 +45,8 @@ export async function downloadBuild(project:string,name:string,version:Build) {
   window.setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
 
-export async function startReview(project:string,prompt:string,parent:string|null=null):Promise<Submission> {
-  return (await request(project,"/reviews",{prompt,parent})).json();
+export async function startReview(project:string,prompt:string,parent:string|null=null,policy?:"NATIVE"):Promise<Submission> {
+  return (await request(project,"/reviews",{prompt,parent,policy})).json();
 }
 export async function reviewDecision(project:string,path:string,body:object) {
   return (await request(project,path,body)).json();

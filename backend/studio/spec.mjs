@@ -4,7 +4,7 @@ import {foundation, gapMessage, sageSchema, unsupported} from './sage.mjs';
 
 export const modules = ['catalog', 'cart', 'wishlist', 'loans', 'reservations', 'bookings', 'ledger', 'budget', 'board', 'profile', 'contact', 'menu', 'events', 'orders', 'dashboard'];
 const label = z.string().trim().min(1).max(60).regex(/^[\p{L}\p{N} &.,'’()-]+$/u);
-const collection = z.strictObject({ name: label, fields: z.array(label).min(1).max(8),
+export const collection = z.strictObject({ name: label, fields: z.array(label).min(1).max(8),
   states: z.array(label).min(2).max(10).optional()
 }).refine(c=>new Set(c.fields).size===c.fields.length && (!c.states || c.fields.includes('Status')));
 export const patchSchema = z.strictObject({
@@ -12,7 +12,7 @@ export const patchSchema = z.strictObject({
   theme: z.enum(['blue', 'navy', 'green', 'plum', 'clay', 'keep']),
   navigation: z.enum(['top', 'sidebar', 'mobile', 'keep'])
 });
-const specSchema = z.strictObject({
+export const specSchema = z.strictObject({
   name: z.string().trim().min(1).max(150), key: z.uuid(), modules: z.array(z.enum(modules)).max(16),
   theme: patchSchema.shape.theme.exclude(['keep']), navigation: patchSchema.shape.navigation.exclude(['keep']),
   collections: z.array(collection).max(12), category: label, roles: z.array(label), purpose: z.string().max(6000),
@@ -36,7 +36,7 @@ const categories = [
   [/portfolio/, 'Portfolio'], [/kanban|task/, 'Tasks'], [/bookings?|slots?/, 'Bookings']
 ];
 
-function localPatch(prompt, previous) {
+export function localPatch(prompt, previous) {
   const text = prompt.toLowerCase();
   const stateList = text.match(/(?:statuses|stages|states)\s*(?:are|:)?\s+([^.;\n]+)/)?.[1];
   const states = stateList && unique(stateList.split(/,| and | then | → | -> /).map(v=>title(v.replace(/^and /,''))).filter(Boolean));

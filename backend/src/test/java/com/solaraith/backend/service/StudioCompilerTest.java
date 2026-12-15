@@ -36,6 +36,31 @@ class StudioCompilerTest {
         assertArrayEquals(original.zip(),restored.zip());
     }
 
+    @Test void directCompilationAcceptsOnlyTheApprovedSpecificationAndNoPlannerInput() throws Exception {
+        var root=Path.of("").toAbsolutePath();
+        if(!Files.isRegularFile(root.resolve("backend/studio/build.mjs"))) root=root.getParent();
+        var json=new ObjectMapper();
+        var compiler=new StudioCompiler(json,root.toString());
+        var key=UUID.randomUUID().toString();
+        var requirements=compiler.plan(json.createObjectNode().put("key",key).put("name","Records")
+                .put("reviewStage","REQUIREMENT").put("prompt","Track samples with name, quantity and status."));
+        var design=json.createObjectNode().put("reviewStage","ARCHITECTURE").put("feedback","Add an Owner field");
+        design.set("approved",requirements);
+        var spec=compiler.plan(design).required("specification");
+        var direct=json.createObjectNode().put("key",key);
+        direct.set("approvedSpecification",spec);
+        var result=compiler.compile(direct,(stage,log)->{});
+        assertEquals(spec,result.spec());
+        var model=json.readTree(result.files().required("src/model.json").asText());
+        assertEquals(spec.required("collections"),model.required("collections"));
+        assertEquals("Owner",model.at("/collections/0/fields/3").asText());
+        direct.put("prompt","Build a store instead.");
+        assertThrows(IllegalArgumentException.class,()->compiler.compile(direct,(stage,log)->{}));
+        direct.remove("prompt");
+        ((ObjectNode)spec.at("/sage/entities/0/fields/0")).put("name","Changed");
+        assertThrows(IllegalArgumentException.class,()->compiler.compile(direct,(stage,log)->{}));
+    }
+
     @Test void planOnlyEntryProducesTheSpecificationUsedByTheStudioBuild() throws Exception {
         Path current=Path.of("").toAbsolutePath().normalize();
         Path root=Files.isRegularFile(current.resolve("backend/studio/plan.mjs"))?current:current.getParent();

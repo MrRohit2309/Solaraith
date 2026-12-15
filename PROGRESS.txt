@@ -96,3 +96,45 @@ The user confirmed all 13 manual live checks on SAGE Native Verification (838de2
 The reported PostgreSQL totals matched the previous baseline. The live ledger had 0 records, 0 requests and 0 reserved tokens. The archive had 1 record, 3 requests and 49,152 reserved tokens. No additional remote requests were recorded. Both SAGE Native Verification and TaskFlow Interactive (40e6df89-995a-42a7-9f18-35181d10fd2e) remained present.
 Phase 2A implementation and normal-environment activation are complete. The 321 previously completed automated checks and 13 user-confirmed manual checks total 334 combined checks with zero reported failures. The live run covered one deterministic application. Complete SAGE integration, arbitrary application generation, real Ollama quality verification, global provider quota enforcement and general-purpose specification compilation remain open.
 Next milestone is Phase 2B — Approved Specification Integration. Phase 2B, SUI and SDE have not started.
+
+15 December 2026 · Phase 2B — Approved Specification Integration
+Implemented and verified on isolated fixtures from main at 4af5c420ebca2c4e973ccc356f4dfce9d1021cc4. Native interactive is an explicit option for new Studio projects. The existing review dispatcher, eight human approval gates, decision receipts, revision graph and typed handoffs now carry structured Native requirements and SAGE v1 architecture. Frontend compiles the exact approved specification without a planner prompt. Testing compares rebuilt assets and final approval verifies delivery hashes. No new migration is required.
+SAGE Interactive TaskFlow passed 27 Native checks. Requirement feedback added Due Date and Architecture feedback added Owner. Chrome verified creation, editing, completion, search, status filtering, sorting, reload persistence, deletion and dashboard totals. The release matched the approved source and ZIP. A second approval cycle and restore reproduced the first version. Unsupported payments, stale and tampered candidates, scope violations and cancellation were checked. The rejecting loopback listener recorded zero inference requests. Both isolated ledger fingerprints stayed unchanged during Native verification.
+Final offline Maven package passed 253 tests across 31 suites including 12 PostgreSQL integration tests. All 202 compiled classes matched the JAR. Node passed 20 checks. Phase 1 passed 37 and project deletion passed 21 with local fixtures. Including the 27 Native checks, 358 automated checks passed with zero final failures, errors or skips. Both TypeScript projects and Vite production build passed. Lint passed with 15 warnings outside changed files. See PHASE2B.md and backend/benchmarks/evidence/phase2b for scope, limitations and sanitized results.
+The isolated verification used only synthetic test data. The isolated cluster and services stopped and ports 55532 and 19531–19533 were clear. That run did not activate the normal environment, access the normal database, use real inference, download models, reset accounting, commit or push. SAGE Native Verification and TaskFlow Interactive were outside the fixture.
+
+15 December 2026 · Phase 2B normal-environment activation and milestone closure
+Phase 2B closed with TaskFlow Pro v1.0 active. The retained automated run passed 358 checks with zero failures, errors or skips. The 15 user-confirmed manual checks below are recorded separately. The two evidence files in backend/benchmarks/evidence/phase2b and the 16 implementation and test file hashes remain unchanged.
+
+The user reported BUILD SUCCESS for the offline Maven package in 1.439 seconds. Backend tests were intentionally skipped during activation packaging. Frontend TypeScript and Vite production builds passed with 2,304 modules transformed in 444 ms. Both services started successfully. No new database migration was required.
+
+TaskFlow Pro · Native interactive
+Project ID     ad7cbc5a-2161-47dc-a81c-665e5f3e84de
+Workflow ID    5e349139-6af0-4dde-9711-09fc5539d64d
+Final approved specification SHA-256    fcb36bf37ebfc53995a8452d2da0a8beddac12526e34200684f69dc285ecaf31
+The initial verbose requirements produced ambiguity warnings. Requirement R2 resolved the ambiguity and included Due Date. Architecture R2 added Owner. The application preserved Title, Description, Priority, Status, Due Date and Owner.
+
+User-confirmed live frontend checks · 15 of 15 passed
+ 1. Frontend generation completed without errors.
+ 2. The application preview loaded.
+ 3. All six approved fields appeared.
+ 4. Due Date used a date input.
+ 5. Owner accepted text input.
+ 6. Task creation worked.
+ 7. Editing Due Date and Owner worked.
+ 8. Status could be changed to Done.
+ 9. Search found tasks by title or owner.
+10. Status filtering worked.
+11. Title sorting worked.
+12. The dashboard record count updated.
+13. Data persisted after reload.
+14. Task deletion worked.
+15. The Backend Agent waited for Frontend approval.
+
+The user approved Requirement R2, Architecture R2 and Frontend R1, acknowledged the Backend and Database deferrals, then approved Testing R1, Code Review R1 and DevOps final delivery R1. The workflow completed successfully. Native generation produced deterministic source from the approved specification with 0 AI attempts and 0 reported tokens. Source code and mobile preview were accessible. Actual deployment was explicitly deferred.
+
+The user reported that unzip -t passed for all 14 files in TaskFlow-Pro-v1.0.zip with no compressed data errors. Independent execution of the downloaded application and cryptographic equivalence to the approved archive were not verified.
+
+Reported PostgreSQL totals matched Phase 2A. The live ledger had 0 records, 0 requests and 0 reserved tokens. The archive had 1 record, 3 requests and 49,152 reserved tokens. Additional recorded remote requests were 0.
+
+Natural-language interpretation remains bounded. Native interactive supports one editable browser collection with up to eight required fields. Priority is free text without enforced choices. Runtime relationship enforcement, automatic browser-data migration, generated servers, external databases and actual deployment remain outside this release. Real Ollama generation quality remains unverified. General-purpose application compilation remains incomplete. See PHASE2B.md for the full record. Phase 2C, SUI and SDE have not started.

@@ -97,6 +97,8 @@ public class StudioService {
             var history=builds.findAllByProjectIdOrderByCreatedDesc(project);
             if(history.stream().anyMatch(row->row.getFinished()==null))
                 throw new DuplicateResourceException("A build is already running.");
+            if(request.restore()==null && history.stream().anyMatch(row->StageReviewService.NATIVE.equals(row.getGenerator())))
+                throw new DuplicateResourceException("Reopen the Native review workspace to change the approved specification.");
             var current=history.stream().filter(row->row.getNumber()!=null).findFirst().orElse(null);
             if(!Objects.equals(request.parent(),current==null?null:current.getId()))
                 throw new DuplicateResourceException("The active version changed. Refresh before modifying.");

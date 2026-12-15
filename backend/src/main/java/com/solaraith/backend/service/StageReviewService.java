@@ -14,15 +14,16 @@ import java.util.*;
 
 @Service
 public class StageReviewService {
-    public record Start(String prompt, UUID parent) {}
+    public record Start(String prompt, UUID parent, String policy) {}
     public record Decision(UUID requestId, UUID revisionId, int number, String digest, String feedback, String impact) {}
     public record Header(UUID id, TaskStage stage, int number, boolean current, String state, String digest,
                          String feedback, String diagnostic, JsonNode inputs, Instant created) {}
     public record AffectedArtifact(UUID revision, String type, String digest) {}
     public record Impact(List<Header> revisions,List<AffectedArtifact> artifacts,String digest) {}
     record Work(AgentArtifactStore.Scope scope, Header revision, WorkflowTask task, String prompt,
-                JsonNode previous, Map<TaskStage,JsonNode> approved, boolean remote) {}
+                JsonNode previous, Map<TaskStage,JsonNode> approved, boolean remote, GenerationPolicy policy) {}
     static final String PREFIX="Interactive · ";
+    static final String NATIVE=PREFIX+"Native";
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final ProjectRepository projects;
@@ -61,14 +62,22 @@ public class StageReviewService {
         var p=projects.lockOwned(project,owner).orElseThrow(StageReviewService::missing);
         require(p.isStudio(),"Select a versioned Studio project.");
         guard.safe(request.prompt());
+        boolean nativeReview="NATIVE".equals(request.policy());
+        if(request.policy()!=null && !nativeReview && !"ADVANCED".equals(request.policy()))
+            throw new IllegalArgumentException("Unknown interactive generation policy.");
+        if(nativeReview) guard.safe(p.getName());
         var history=builds.findAllByProjectIdOrderByCreatedDesc(project);
         require(history.stream().noneMatch(h->h.getFinished()==null),"Another build is active.");
         UUID head=history.stream().filter(h->h.getNumber()!=null).map(ApplicationBuildRepository.Info::getId).findFirst().orElse(null);
         require(Objects.equals(head,request.parent()),"The active release changed.");
+        require(!nativeReview || history.isEmpty(),"Start Native interactive generation in a new Studio project.");
+        require(history.stream().noneMatch(h->NATIVE.equals(h.getGenerator())),
+                "Resume or reopen the Native workspace for this project.");
         if(head!=null) require(parse(builds.findById(head).orElseThrow().specification).path("agentSource").asBoolean(),
                 "Continue a Rules release using its original generation mode.");
         var b=new ApplicationBuild();
-        b.project=p; b.parentId=head; b.prompt=request.prompt(); b.generator=PREFIX+(mock?"Mock inference":"AI agents");
+        b.project=p; b.parentId=head; b.prompt=request.prompt();
+        b.generator=nativeReview?NATIVE:PREFIX+(mock?"Mock inference":"AI agents");
         var run=workflows.create(p,b);
         builds.saveAndFlush(b);
         db.update("insert into studio_reviews(build_id) values (?)",b.id);
@@ -163,6 +172,10 @@ public class StageReviewService {
             case "approve" -> {
                 require("REVIEW".equals(h.state) && "AWAITING_REVIEW".equals(b.status),"Only validated current output can be approved.");
                 verifyInputs(build,h);
+                if(NATIVE.equals(b.generator)) {
+                    require(Objects.toString(d.feedback,"").isEmpty() && d.impact==null,"Submit feedback using Request Changes before approval.");
+                    verifyNative(b,rows,h,true);
+                }
                 db.update("update studio_stage_revisions set state='APPROVED' where id=?",h.id);
                 if(h.stage==TaskStage.DEVOPS) publish(b);
                 else enqueue(b,TaskStage.values()[h.stage.ordinal()+1],"");
@@ -182,10 +195,12 @@ public class StageReviewService {
                 if(h.stage!=TaskStage.REQUIREMENT && h.stage!=TaskStage.ARCHITECTURE && feedback.toLowerCase(Locale.ROOT)
                         .matches("(?s).*(server.side|postgres|external database|spring boot|rest api|backend service).*"))
                     throw new IllegalArgumentException("Reopen Requirements and Architecture to review the requested server-side scope.");
+                if(NATIVE.equals(b.generator) && h.stage.ordinal()>TaskStage.ARCHITECTURE.ordinal() && !feedback.isBlank())
+                    throw new IllegalArgumentException("Reopen Requirements or Architecture to change the approved specification.");
                 supersede(b,h); enqueue(b,h.stage,feedback);
             }
             case "authorize" -> {
-                require("AWAITING_REMOTE".equals(b.status)&&limits.enabled(),"Remote authorization is not pending.");
+                require(!NATIVE.equals(b.generator)&&"AWAITING_REMOTE".equals(b.status)&&limits.enabled(),"Remote authorization is not pending.");
                 db.update("update studio_reviews set remote_consent=true where build_id=?",build);
                 b.status="QUEUED";
             }
@@ -217,9 +232,10 @@ public class StageReviewService {
     private boolean remoteConsent(UUID build) {
         return Boolean.TRUE.equals(db.queryForObject("select remote_consent from studio_reviews where build_id=?",Boolean.class,build));
     }
-    private String queueStatus(ApplicationBuild b) {return limits.enabled()&&!remoteConsent(b.id)?"AWAITING_REMOTE":"QUEUED";}
-    private void enqueue(ApplicationBuild b,TaskStage stage,String feedback) {
-        var rows=history(b.id);
+    private String queueStatus(ApplicationBuild b) {
+        return !NATIVE.equals(b.generator)&&limits.enabled()&&!remoteConsent(b.id)?"AWAITING_REMOTE":"QUEUED";
+    }
+    private JsonNode dependencies(List<Header> rows,TaskStage stage) {
         var inputs=json.createArrayNode();
         Set<TaskStage> required=EnumSet.noneOf(TaskStage.class);
         for(var type:Type.values()) if(type.producer==stage)
@@ -230,6 +246,11 @@ public class StageReviewService {
                     .orElseThrow(()->new DuplicateResourceException("Upstream approval is missing."));
             if(required.contains(earlier)) inputs.addObject().put("id",head.id.toString()).put("digest",head.digest);
         }
+        return inputs;
+    }
+    private void enqueue(ApplicationBuild b,TaskStage stage,String feedback) {
+        var rows=history(b.id);
+        var inputs=dependencies(rows,stage);
         int number=1+rows.stream().filter(h->h.stage==stage).mapToInt(Header::number).max().orElse(0);
         db.update("insert into studio_stage_revisions(id,build_id,stage,number,state,feedback,inputs) values (?,?,?,?,'QUEUED',?,?::jsonb)",
                 UUID.randomUUID(),b.id,stage.name(),number,feedback,inputs.toString());
@@ -244,6 +265,91 @@ public class StageReviewService {
         for(var stage:TaskStage.values()) if(stage.ordinal()<h.stage.ordinal())
             require(rows.stream().anyMatch(r->r.current&&r.stage==stage&&r.state.equals("APPROVED")),"Upstream stage unavailable.");
     }
+    private JsonNode binding(AgentArtifactStore.Scope scope, Header h, Map<Type,Ref> refs) {
+        var bound=json.createObjectNode().put("project",scope.project().toString()).put("workflow",scope.workflow().toString())
+                .put("build",scope.build().toString()).put("revision",h.id.toString()).put("stage",h.stage.name()).put("number",h.number);
+        bound.set("inputs",h.inputs);
+        var handoffs=bound.putObject("handoffs");
+        for(var type:Type.values()) if(type.producer==h.stage) {
+            var ref=refs.get(type);
+            handoffs.putObject(type.name()).put("id",ref.id().toString()).put("digest",ref.sha256());
+        }
+        return bound;
+    }
+
+    private void verifyReceipt(AgentArtifactStore.Scope scope,Header h) {
+        var matches=db.query("""
+                select request_id,fingerprint from studio_review_decisions
+                where build_id=? and actor=? and action='approve' and revision_id=?
+                """,(rs,n)->{
+            var id=rs.getObject(1,UUID.class);
+            for(String feedback:new String[]{null,""}) {
+                var decision=new Decision(id,h.id,h.number,h.digest,feedback,null);
+                if(AgentArtifactStore.sha256("approve"+json.valueToTree(decision)).equals(rs.getString(2))) return true;
+            }
+            return false;
+        },scope.build(),scope.owner(),h.id);
+        require(matches.equals(List.of(true)),"Missing or invalid approval receipt.");
+    }
+
+    // A stage digest binds the reviewed document to its exact typed handoffs.
+    // Reconstruct the graph from current revisions, never from a latest-by-type query.
+    private Map<TaskStage,JsonNode> verifyNative(ApplicationBuild b,List<Header> rows,Header target,boolean approving) {
+        var scope=new AgentArtifactStore.Scope(b.project.getUser().getId(),b.project.getId(),b.id,b.getWorkflowRun().getId());
+        var refs=new EnumMap<Type,Ref>(Type.class);
+        var documents=new EnumMap<TaskStage,JsonNode>(TaskStage.class);
+        for(var stage:TaskStage.values()) {
+            var h=rows.stream().filter(r->r.current&&r.stage==stage).findFirst().orElseThrow(StageReviewService::missing);
+            require(dependencies(rows,stage).equals(h.inputs),"Invalid dependency references.");
+            if(stage==target.stage && !approving) break;
+            if(stage!=target.stage) verifyReceipt(scope,h);
+            var content=output(b.id,h.id);
+            require(content!=null && AgentArtifactStore.sha256(content.toString()).equals(h.digest),"Invalid stage digest.");
+            for(var type:Type.values()) if(type.producer==stage) {
+                var found=db.query("""
+                        select id,output_sha256 from workflow_agent_artifacts
+                        where build_id=? and workflow_run_id=? and stage_revision_id=? and artifact_type=?
+                        """,(rs,n)->new Ref(rs.getObject(1,UUID.class),type,rs.getString(2)),b.id,scope.workflow(),h.id,type.file);
+                require(found.size()==1,"Missing revision handoff.");
+                var ref=found.getFirst();
+                var entry=artifacts.read(scope,ref);
+                require(entry.method()==Method.DETERMINISTIC && entry.validation()!=Validation.FAILED &&
+                        entry.inputs().equals(type.requires.stream().sorted().map(refs::get).toList()),"Invalid upstream artifact.");
+                if(entry.output() instanceof Requirements req)
+                    require(req.unsupported().isEmpty(),"Resolve unsupported or ambiguous requirements before approval.");
+                if(entry.output() instanceof Specification spec)
+                    require(scope.project().toString().equals(content.path("specification").path("key").asText())
+                            && h.inputs.get(0).equals(content.path("requirementRef"))
+                            && spec.specificationHash().equals(content.path("specificationHash").asText())
+                            && spec.specificationHash().equals(AgentArtifactStore.sha256(content.path("specification").toString())),
+                            "Invalid architecture specification.");
+                if(entry.output() instanceof Source source)
+                    require(source.equals(ReviewStageRunner.manifest(content.required("source")))
+                            && h.inputs.get(0).equals(content.path("architectureRef"))
+                            && documents.get(TaskStage.ARCHITECTURE).required("specificationHash").equals(content.path("specificationHash")),
+                            "Source or specification changed.");
+                refs.put(type,ref);
+            }
+            require(binding(scope,h,refs).equals(content.path("binding")),"Revision binding changed.");
+            documents.put(stage,content);
+            if(stage==target.stage) break;
+        }
+        return documents;
+    }
+
+    @Transactional(readOnly=true)
+    public void verifyNativeWork(Work w) {
+        verifySnapshot(w,owned(w.scope.project(),w.scope.build(),w.scope.owner(),false));
+    }
+    private void verifySnapshot(Work w,ApplicationBuild b) {
+        var rows=history(b.id);
+        var h=current(rows,w.revision.id);
+        require(NATIVE.equals(b.generator) && !w.remote && "RUNNING".equals(b.status) && "RUNNING".equals(h.state)
+                && w.scope.workflow().equals(b.getWorkflowRun().getId()) && h.stage==w.revision.stage
+                && h.number==w.revision.number && h.inputs.equals(w.revision.inputs) && h.feedback.equals(w.revision.feedback)
+                && verifyNative(b,rows,h,false).equals(w.approved),"Native stage inputs changed.");
+    }
+
     private JsonNode previous(UUID build,Header h) {
         return db.query("select output from studio_stage_revisions where build_id=? and stage=? and number<? and output is not null order by number desc limit 1",
                 rs->rs.next()?parse(rs.getString(1)):null,build,h.stage.name(),h.number);
@@ -262,8 +368,9 @@ public class StageReviewService {
         if(h.state.equals("RUNNING")) {
             markFailed(b,h,"Worker interrupted. Retry this stage to continue.");return null;
         }
-        if(limits.enabled()&&!remoteConsent(b.id)) {b.status="AWAITING_REMOTE";return null;}
-        verifyInputs(b.id,h);
+        if(queueStatus(b).equals("AWAITING_REMOTE")) {b.status="AWAITING_REMOTE";return null;}
+        boolean nativeReview=NATIVE.equals(b.generator);
+        if(!nativeReview) verifyInputs(b.id,h);
         b.status="RUNNING";
         var task=task(b,h.stage);
         task.setStatus(TaskStatus.RUNNING);
@@ -277,7 +384,8 @@ public class StageReviewService {
         if(previous==null && h.stage==TaskStage.FRONTEND && b.parentId!=null) {
             previous=json.createObjectNode().set("source",parse(builds.findById(b.parentId).orElseThrow().files));
         }
-        return new Work(scope,h,task,b.prompt,previous,approved,limits.enabled()&&remoteConsent(b.id));
+        return new Work(scope,h,task,b.prompt,previous,approved,!nativeReview&&limits.enabled()&&remoteConsent(b.id),
+                nativeReview?GenerationPolicy.NATIVE:GenerationPolicy.ADVANCED);
     }
     @Transactional(readOnly=true)
     public void requireRunning(Work w) {
@@ -297,6 +405,10 @@ public class StageReviewService {
         var b=executing(w);if(b==null)return;
         var h=w.revision;
         verifyInputs(b.id,h);
+        if(w.policy==GenerationPolicy.NATIVE) {
+            verifySnapshot(w,b);
+            require(result.usage()==null && result.tokens()==0,"Unexpected inference in Native generation.");
+        }
         var task=task(b,h.stage);
         boolean deferred=task.canDefer();
         if(deferred) {task.setStatus(TaskStatus.DEFERRED);tasks.flush();}
@@ -314,6 +426,7 @@ public class StageReviewService {
                     h.created,Instant.now(),deferred?Diagnostic.BROWSER_ONLY:type==Type.DELIVERY?Diagnostic.DEPLOYMENT_DEFERRED:null,usage);
             refs.put(type,artifacts.append(w.scope,task.getId(),entry,h.id));
         }
+        if(w.policy==GenerationPolicy.NATIVE) result.content().set("binding",binding(w.scope,h,refs));
         String content=result.content().toString();
         db.update("update studio_stage_revisions set state='REVIEW',output=?,digest=?,finished_at=now() where id=?",
                 content,AgentArtifactStore.sha256(content),h.id);
@@ -336,18 +449,20 @@ public class StageReviewService {
         rows.stream().filter(r->r.current&&r.state.equals("APPROVED")).forEach(r->{verifyInputs(b.id,r);approved.put(r.stage,output(b.id,r.id));});
         require(approved.size()==TaskStage.values().length,"All eight approvals are required.");
         var frontend=approved.get(TaskStage.FRONTEND);var design=approved.get(TaskStage.ARCHITECTURE);
-        var spec=json.createObjectNode().put("agentSource",true).put("mock",b.generator.contains("Mock")).put("purpose",b.prompt);
-        spec.setAll((com.fasterxml.jackson.databind.node.ObjectNode)design);
-        spec.set("criteria",json.valueToTree(WebsiteBrief.labels((com.fasterxml.jackson.databind.node.ObjectNode)design.required("requirements"))));
-        spec.set("modules",json.valueToTree(WebsiteBrief.labels((com.fasterxml.jackson.databind.node.ObjectNode)design.required("architecture"))));
-        spec.putArray("limitations").add("Browser only. Deployment deferred.");
-        spec.set("review",approved.get(TaskStage.CODE_REVIEW).required("review"));
-        spec.set("inferredFiles",frontend.required("inferredFiles"));
+        boolean nativeReview=NATIVE.equals(b.generator);
+        JsonNode spec=nativeReview?design.required("specification"):agentSpecification(b,design,frontend,approved);
+        if(nativeReview) {
+            require(frontend.required("specificationHash").equals(design.required("specificationHash")),
+                    "Reviewed specification changed.");
+            require(AgentArtifactStore.sha256(frontend.required("preview").toString()).equals(
+                    approved.get(TaskStage.DEVOPS).required("delivery").required("previewHash").asText()),"Preview digest changed.");
+        }
         var head=builds.findAllByProjectIdOrderByCreatedDesc(b.project.getId()).stream().filter(v->v.getNumber()!=null).findFirst();
         var release=new ApplicationBuild();
         release.project=b.project;release.parentId=head.map(ApplicationBuildRepository.Info::getId).orElse(null);
         release.number=head.map(v->v.getNumber()+1).orElse(1);release.specification=spec.toString();
-        release.prompt=b.prompt;release.generator=b.generator.contains("Mock")?"Mock inference · Agent Development":"AI Agent Development";
+        release.prompt=b.prompt;release.generator=nativeReview?"Native · Approved specification":
+                b.generator.contains("Mock")?"Mock inference · Agent Development":"AI Agent Development";
         release.files=frontend.required("source").toString();release.preview=frontend.required("preview").toString();
         var prior=head.map(v->parse(builds.findById(v.getId()).orElseThrow().files)).orElse(json.createObjectNode());
         release.changed=StudioService.changes(frontend.required("source"),prior).toString();
@@ -359,5 +474,16 @@ public class StageReviewService {
         db.update("update studio_reviews set last_release=? where build_id=?",release.id,b.id);
         b.finished=release.finished;b.status="COMPLETED";b.getWorkflowRun().setStatus(WorkflowStatus.COMPLETED);
         b.project.setStatus(ProjectStatus.COMPLETED);
+    }
+
+    private JsonNode agentSpecification(ApplicationBuild b,JsonNode design,JsonNode frontend,Map<TaskStage,JsonNode> approved) {
+        var spec=json.createObjectNode().put("agentSource",true).put("mock",b.generator.contains("Mock")).put("purpose",b.prompt);
+        spec.setAll((com.fasterxml.jackson.databind.node.ObjectNode)design);
+        spec.set("criteria",json.valueToTree(WebsiteBrief.labels((com.fasterxml.jackson.databind.node.ObjectNode)design.required("requirements"))));
+        spec.set("modules",json.valueToTree(WebsiteBrief.labels((com.fasterxml.jackson.databind.node.ObjectNode)design.required("architecture"))));
+        spec.putArray("limitations").add("Browser only. Deployment deferred.");
+        spec.set("review",approved.get(TaskStage.CODE_REVIEW).required("review"));
+        spec.set("inferredFiles",frontend.required("inferredFiles"));
+        return spec;
     }
 }

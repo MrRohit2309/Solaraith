@@ -103,6 +103,7 @@ export default function Studio({project,initialReview=""}:{project:Project;initi
   const reviewBuild=history.find(b=>b.generator.startsWith("Interactive · "));
   const [reviewId,selectReview]=useState(initialReview);
   const review=history.find(b=>b.id===reviewId)??reviewBuild;
+  const nativeReview=reviewBuild?.generator==="Interactive · Native";
   const continuingReview=!!reviewBuild && (!head || JSON.parse(head.specification??"{}").agentSource);
   const busy=latest&&!latest.finished;
   const latestStages:Stage[]=latest?JSON.parse(latest.stages):[];
@@ -152,11 +153,12 @@ export default function Studio({project,initialReview=""}:{project:Project;initi
       {spec?.agentSource&&<><p>{spec.criteria.join(" · ")}</p><p>{spec.modules.join(" · ")}</p>
         <p>{spec.limitations.join(" ")}</p><p>{Object.values(spec.review).join(" · ")}</p></>}
       {spec&&!spec.agentSource&&<><p>Features · {[...spec.modules,...spec.collections.map((c:{name:string})=>c.name)].join(", ")}</p><p>{spec.limitations.join(" ")}</p></>}
-      {!continuingReview&&mode==="RULES"&&<p>Check the feature list against your request. The local planner supports common workflows and editable collections. Custom integrations and unrecognized features require further development.</p>}
+      {!nativeReview&&!continuingReview&&mode==="RULES"&&<p>Check the feature list against your request. The local planner supports common workflows and editable collections. Custom integrations and unrecognized features require further development.</p>}
       <p>Remote AI workflows require explicit approval for their exact project and workflow IDs before execution.</p>
     </details>
     {review&&<StageReview key={review.id} project={project.id} build={review} onChange={()=>poll(t=>t+1)}/>}
-    <section><h2>{head?"Modify application":"Build application"}</h2>
+    <section>
+      {!nativeReview&&<><h2>{head?"Modify application":"Build application"}</h2>
       {view&&view.id!==head.id&&<p>Viewing {label(view)}. Changes apply to {label(head)}. Restore the selected version to continue from it.</p>}
       <textarea aria-label="Change request" value={prompt} maxLength={6000} disabled={!!busy||pending} onChange={e=>setPrompt(e.target.value)}
         placeholder="Change the theme to dark blue, or add a collection with custom fields…"/>
@@ -181,6 +183,7 @@ export default function Studio({project,initialReview=""}:{project:Project;initi
           Authorize remote AI and start
         </button>
       </div>}
+      </>}
       {latest?.workflowRunId&&!latest.generator.startsWith("Interactive")&&<Team key={latest.id} project={project.id} build={latest}/>}
       {latest&&<Stages build={latest}/>}
       {error&&<p role="alert">{error} <button onClick={()=>{setError("");poll(t=>t+1)}}>Refresh</button></p>}
@@ -195,13 +198,13 @@ export default function Studio({project,initialReview=""}:{project:Project;initi
       <p>{view.prompt}</p>
       <p>{view.restoredFrom?"Restored · ":""}{spec?.agentSource?
         (spec.mock?"Mock inference":"AI-generated source")+" · "+spec.inferredFiles.join(", ")+" · deterministic scaffolding":
-        (view.generator==="AI specification"?"AI-assisted specification · deterministic source":"Rule-based source")}</p>
+        nativeReview?"Native · deterministic source from approved specification":(view.generator==="AI specification"?"AI-assisted specification · deterministic source":"Rule-based source")}</p>
       <details><summary>{JSON.parse(view.changed??"[]").length} changed files</summary><p>{JSON.parse(view.changed??"[]").join(", ")||"No source changes"}</p></details>
       {source?<Source key={view.id} project={project.id} version={view}/>:<>
         <div className="tools">{[["Desktop","100%"],["Tablet","768px"],["Mobile","390px"]].map(([name,w])=><button key={name} aria-pressed={width===w} onClick={()=>size(w)}>{name}</button>)}
         <button onClick={()=>reload(refresh+1)}>Refresh preview</button>
         <button onClick={e=>void e.currentTarget.closest("section")?.requestFullscreen().catch(()=>setError("Fullscreen unavailable."))}>Full screen</button></div>
-        <div style={{maxWidth:width,margin:"auto"}}><WebsitePreview studio key={view.id+":"+refresh} projectId={project.id} workflowId={view.id}/></div>
+        <div style={{maxWidth:width,margin:"auto"}}><WebsitePreview studio key={view.id+":"+refresh} projectId={project.id} workflowId={view.id} storageScope={nativeReview?JSON.stringify(spec?.collections):undefined}/></div>
       </>}
     </section>}
     <h2>Version history and attempts</h2>

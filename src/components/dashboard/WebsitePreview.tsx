@@ -4,13 +4,14 @@ import { getWorkflowWebsitePreview, type WebsitePreviewBundle } from "../../serv
 
 import { makeWebsitePreviewDocument, STORAGE_LIMIT, STORAGE_MESSAGE } from "./websitePreviewDocument";
 
-export default function WebsitePreview({ projectId, workflowId, studio=false, candidatePath }: { projectId: string; workflowId: string; studio?:boolean; candidatePath?:string }) {
+export default function WebsitePreview({ projectId, workflowId, studio=false, candidatePath, storageScope }: { projectId: string; workflowId: string; studio?:boolean; candidatePath?:string; storageScope?:string }) {
   const iframe = useRef<HTMLIFrameElement>(null);
   const [document, setDocument] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     const storageKey = studio ? (candidatePath?"solaraith.candidate.v1:":"solaraith.studio.v1:")+projectId : `solaraith.website-preview.v1:${projectId}:${workflowId}`;
+    const scopedKey = storageScope ? storageKey+":"+storageScope : storageKey;
     const controller = new AbortController();
     function savePreviewStorage(event: MessageEvent) {
       if (event.origin !== "null" || event.source !== iframe.current?.contentWindow) return;
@@ -21,7 +22,7 @@ export default function WebsitePreview({ projectId, workflowId, studio=false, ca
         const entries: unknown = JSON.parse(message.snapshot);
         if (Array.isArray(entries) && entries.every(entry => Array.isArray(entry) && entry.length === 2 &&
             typeof entry[0] === "string" && typeof entry[1] === "string")) {
-          window.localStorage.setItem(storageKey, message.snapshot);
+          window.localStorage.setItem(scopedKey, message.snapshot);
         }
       } catch {
         // Ignore invalid snapshots and browser storage failures.
@@ -33,7 +34,7 @@ export default function WebsitePreview({ projectId, workflowId, studio=false, ca
         if (controller.signal.aborted) return;
         let saved = "[]";
         try {
-          const value = window.localStorage.getItem(storageKey);
+          const value = window.localStorage.getItem(scopedKey);
           if (value && value.length <= STORAGE_LIMIT) saved = value;
         } catch {
           // Keep the preview usable when browser storage is disabled.
@@ -49,7 +50,7 @@ export default function WebsitePreview({ projectId, workflowId, studio=false, ca
       controller.abort();
       window.removeEventListener("message", savePreviewStorage);
     };
-  }, [projectId, workflowId, studio,candidatePath]);
+  }, [projectId, workflowId, studio,candidatePath,storageScope]);
 
   if (error) return <p role="alert" className="mt-3 text-sm text-red-500">{error}</p>;
   if (!document) return <p role="status" className="mt-3 text-sm">Loading website preview…</p>;

@@ -17,10 +17,12 @@ class ReviewDispatcher {
     private static final Logger LOG=LoggerFactory.getLogger(ReviewDispatcher.class);
     private final StageReviewService reviews;
     private final ReviewStageRunner stages;
+    private final NativeReviewStages nativeStages;
     private final RemoteGenerationLimits limits;
     private final JdbcTemplate db;
 
-    ReviewDispatcher(StageReviewService reviews,ReviewStageRunner stages,RemoteGenerationLimits limits,JdbcTemplate db) {
+    ReviewDispatcher(StageReviewService reviews,ReviewStageRunner stages,RemoteGenerationLimits limits,JdbcTemplate db, NativeReviewStages nativeStages) {
+        this.nativeStages=nativeStages;
         this.reviews=reviews;this.stages=stages;this.limits=limits;this.db=db;
     }
     @Scheduled(fixedDelayString="${app.studio.review.poll-ms:800}")
@@ -40,10 +42,16 @@ class ReviewDispatcher {
     }
     private void execute(StageReviewService.Work work) {
         var scope=work.scope();
-        limits.withinWorkflow(scope.project(),scope.workflow(),()->{
+        limits.withinWorkflow(scope.project(),scope.workflow(),work.policy(),()->{
             try {
-                if(work.remote()) limits.approveWorkflow(scope.project(),scope.workflow());
-                var result=stages.execute(work.task(),work.prompt(),work.revision().feedback(),work.previous(),work.approved(),()->reviews.requireRunning(work));
+                ReviewStageRunner.Result result;
+                if(work.policy()==GenerationPolicy.NATIVE) {
+                    reviews.verifyNativeWork(work);
+                    result=nativeStages.execute(work,()->reviews.requireRunning(work));
+                } else {
+                    if(work.remote()) limits.approveWorkflow(scope.project(),scope.workflow());
+                    result=stages.execute(work.task(),work.prompt(),work.revision().feedback(),work.previous(),work.approved(),()->reviews.requireRunning(work));
+                }
                 reviews.finish(work,result);
             } catch(Exception ex) {
                 LOG.warn("Interactive stage {} failed ({})",work.revision().stage(),ex.getClass().getSimpleName());

@@ -3,6 +3,7 @@ import {join, dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {plan} from './spec.mjs';
+import {validateApproved} from './native-review.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const templates=fileURLToPath(new URL('./templates/',import.meta.url));
@@ -71,7 +72,10 @@ function done(log) {console.log(JSON.stringify({stage,log}));}
 async function build() {
   const input=JSON.parse(readFileSync('input.json','utf8'));
   start('Application specification');
-  const spec=plan(input);
+  const direct=Object.hasOwn(input,'approvedSpecification');
+  if (direct && Object.keys(input).some(k=>!['approvedSpecification','key','browser'].includes(k)))
+    throw Error('Invalid approved compiler input.');
+  const spec=direct?validateApproved(input.approvedSpecification,input.key):plan(input);
   done('Validated '+spec.routes.length+' routes · '+spec.theme+' theme');
   start('Dependencies');
   const modules=join(root,'node_modules');
