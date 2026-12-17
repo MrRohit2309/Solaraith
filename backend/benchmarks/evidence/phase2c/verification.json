@@ -1,0 +1,232 @@
+{
+  "date": "2026-12-16",
+  "baseline": "17b943ff4a2a2b1511c7808f37db45f28c5ffd9b",
+  "environment": "Synthetic PostgreSQL 55532 and Chrome. No live inference.",
+  "sourceSha256": {
+    "backend/benchmarks/registry-acceptance.mjs": "0be9f24ea02a08efa51d762925292fde51f900faeb3a48f63205c30a13953328",
+    "backend/benchmarks/registry.test.mjs": "17b2e7987abde4bd2c33ec06b72e4b2e79a8df6ee9dde131a321486e0ad833c7",
+    "backend/benchmarks/stage-review.mjs": "b77534eece4105f540eecb53e88f2862876a8d972fdbd08e4ded08b91b96d49c",
+    "backend/src/main/java/com/solaraith/backend/service/NativeReviewStages.java": "2f3edafc0839c3559a49b37d0f6d24a8776b6e46f37a63c0ea6d537f15c16ef4",
+    "backend/src/main/java/com/solaraith/backend/service/StageReviewService.java": "d0159a862f815de34cc2ec906481546640502a9a6ab663bfa0e82fb769da8b4f",
+    "backend/src/test/java/com/solaraith/backend/service/StudioCompilerTest.java": "808d2172571aa71393248b658fb685905563a6388a805c464563fd13c2482463",
+    "backend/studio/browser.mjs": "e42859b52809fe98758c5e11957cb2f04a7da32f31bff7f2b4252dc1059a3c71",
+    "backend/studio/build.mjs": "ad0ce7516e71ffbe1b7e57098993a597939a3d5972287073e9c30174c444803e",
+    "backend/studio/native-review.mjs": "c50afa06eba5049688cb3490b4f84b10271c830324914c2dc838264081e92e9c",
+    "backend/studio/presets.mjs": "c323a7b99e0e33e32f012bfc3b9b1d9db2216b95d416e1a537d52484219f1d8b",
+    "backend/studio/registry-review.mjs": "81d5b6a840a54a01562b274400b42165dc8e41951572ce63beb8dac798715b08",
+    "backend/studio/registry.mjs": "41540757e78ef1b2d46b73326b8a64b0eafe11682aaa20cbc221574233a3d745",
+    "backend/studio/spec.mjs": "d35d5ca80ab00ef44edc27eb311de9c0c7b20e19c029fe5be31917e0623befd7",
+    "backend/studio/templates/RegistryApp.tsx": "7850ca0dace40d3091166a6569f76b873457b9ac5284387e71b6c46afb7b33a9",
+    "backend/studio/templates/fields-v3.ts": "513d18bd8095405166cf4c75d576a5ae7d4b8ab835f28cd5de34acf3deb4309d",
+    "backend/studio/templates/fields.ts": "d6c9ccdebd2a92b4c327ec67811a855c8381628d702108fdbb41e0d651139037",
+    "backend/studio/templates/letter-test.mjs": "11f4933a74edbf70a50e1a43a43c23ca5b5deed4374626d4c2463ad5ac8f95ce",
+    "backend/studio/templates/registry-storage.ts": "c1a31afec64e1697d99d18037d4d08818ec584d7347e195c5bd1dd62563e1300",
+    "backend/studio/templates/registry-test.mjs": "e925a9aeb51b55342b4e264dff89e1e2fa5088fc3b83eda13620a90d11bc4a64",
+    "src/components/dashboard/NewProject.tsx": "b83a0fe6b19f0126427fe38928dc5e1267df2407c70604d6fc0c59e796e90da0",
+    "src/components/dashboard/StageReview.tsx": "5aea1347ac098e197aea00eeac19225053f1b415b01d01ef478963d80cbeb22c"
+  },
+  "backend": {
+    "offlinePackage": "PASS",
+    "jarSha256": "f884aba43aa2c3238a4c6920b38d170628a68d5f5c39aad9b010014e2133fc41",
+    "matchedCompiledClasses": 202,
+    "suites": {
+      "WorkflowArtifactControllerTest": 2,
+      "AgentTaskPrerequisitesTest": 1,
+      "AiServiceTest": 3,
+      "ApplicationContractFormatTest": 6,
+      "ArchitectureAgentServiceTest": 8,
+      "BackendAgentServiceTest": 9,
+      "CodeReviewAgentServiceTest": 8,
+      "CompilerGuidedGenerationTest": 5,
+      "ContractDrivenApiClientGeneratorTest": 12,
+      "ContractGenerationPlanTest": 5,
+      "DatabaseAgentServiceTest": 9,
+      "DevOpsAgentServiceTest": 7,
+      "FrontendAgentServiceTest": 8,
+      "FrontendWebsiteTest": 9,
+      "GenerationPolicyTest": 7,
+      "GenerationProviderTest": 15,
+      "RequirementAgentServiceTest": 6,
+      "RequirementsCoverageTest": 4,
+      "StudioCompilerTest": 6,
+      "StudioFoundationTest": 13,
+      "StudioMigrationIT": 12,
+      "StudioServiceTest": 23,
+      "StudioWorkflowExecutionServiceTest": 5,
+      "TestingAgentServiceTest": 7,
+      "WebsiteBriefTest": 5,
+      "WorkflowArtifactCheckpointTest": 5,
+      "WorkflowArtifactServiceTest": 24,
+      "WorkflowExecutionServiceTest": 1,
+      "WorkflowServiceImplTest": 13,
+      "WorkflowStageExecutionServiceTest": 7,
+      "WorkflowTaskServiceImplTest": 10
+    },
+    "totals": {
+      "tests": 255,
+      "postgresql": 12,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "node": {
+    "passed": 49,
+    "failed": 0,
+    "skipped": 0,
+    "checks": [
+      "task requirement IDs survive additive changes and drafts remain independent",
+      "architecture reads only approved data and binds controls to stable slots",
+      "another collection uses actual quantity constraints and explicit status choices",
+      "unresolved requests cannot advance until replaced with supported requirements",
+      "unsupported or ambiguous edits never produce an unchanged success",
+      "wrong scope, missing contracts, altered controls, operations and routes fail validation",
+      "unknown task terms and unsupported sort behavior require clarification",
+      "architecture cannot reuse an incompatible same-project draft or drop approved fields",
+      "inferred lists and unparsed feature clauses require explicit clarification",
+      "metadata is unique, executable and ordered after dependencies",
+      "registry and capability versions are mandatory",
+      "unknown, duplicate and omitted dependencies fail closed",
+      "registry resolution is deterministic and every preset is independent",
+      "single collection, stable slots, distinct names and field count enforced",
+      "field schema rejects impossible lengths, formats, types and limits",
+      "typed defaults reject mismatched types, dates, limits and choice values",
+      "runtime validates required and optional values and custom errors",
+      "runtime phone, email, date and boolean validation rejects malformed input",
+      "integers and two-place decimals enforce inclusive finite bounds",
+      "task priority choices are configurable and enforced",
+      "search and sorting reject missing or duplicate field IDs",
+      "filters and status must have compatible controls",
+      "dashboard requires count, numeric sum and compatible status reference",
+      "custom field and query settings flow through both review stages",
+      "unrecognized presets, extra features and invalid edits cannot advance",
+      "inventory R1–R4 preserves the complete registry across rejected edits and optional SKU recovery",
+      "unsupported edit examples respect existing names and the eight-field limit",
+      "custom registry input has no implicit preset dependency",
+      "approved projection rejects scope, provenance, generator, dependency and capability tampering",
+      "historical task drafts and saved releases keep text priority",
+      "only the inventory Product name preset opts into the Unicode letter rule",
+      "letter constraint is a strict boolean restricted to single-line text",
+      "semantic defaults, optional blanks, custom messages and diagnostic order",
+      "Unicode letter validation permits international product names and mixed codes",
+      "historical omission and explicit false preserve unrestricted text and v2 dispatch",
+      "explicit requirement and architecture edits replace f0 and preserve the complete inventory contract",
+      "direct approval and restore reject mismatched generator and semantic contracts",
+      "storage revalidates semantic rows on save and load even outside the editor",
+      "new entities, status transitions and multiple collections derive from the request",
+      "capabilities compose without domain-specific project identifiers",
+      "validated mock planner patch preserves existing requirements",
+      "unknown code, commands, paths and invalid capabilities cannot pass the AI contract",
+      "incompatible field changes leave the initial model unchanged",
+      "native specification describes the actual record controls and stable storage slots",
+      "legacy specs restore unchanged and acquire the contract only on a new version",
+      "unsupported features are explicit even when some requirements compile",
+      "provider provenance is supplied outside the AI patch and never granted by it",
+      "contract rejects dangling field, page and relationship references",
+      "the compiler rejects an invalid TypeScript candidate in an independent fixture"
+    ]
+  },
+  "baselineRestores": {
+    "phase2a": {
+      "fileCount": 14,
+      "specificationSha256": "997da03bb2cebd6903f75348b6caaa0368ea8888f7e5ef0b95e24d01bf3d72f5",
+      "filesSha256": "be23033c57ecee2b765f1f96a5a7cf6e08524bfaa53b025af2d9945435857210",
+      "distributionSha256": "1633ec1ba8a155ff420d58cccec48c4afa04344bc92d62adc6297349c24aa2ca",
+      "unchanged": true,
+      "zipSha256BeforeAndAfter": "b3b7260a033364a9033a4d1a0620f3a1956dc1c09bdc5f2a8c442b7556e8b11a"
+    },
+    "phase2b": {
+      "fileCount": 14,
+      "specificationSha256": "8fe209d12534ba7a387a78a0cad02c3134591d3145dd4243c922b463a11678a5",
+      "filesSha256": "63138a3844595f66a6dd3fb39cb074d855b053265b358eb8ea8801ed65106e96",
+      "distributionSha256": "5aa8f6ec7f666f1f74a039fe43328d5fa741919913a951831d02576963049e5c",
+      "unchanged": true,
+      "zipSha256BeforeAndAfter": "fb9c68a68659bbff87110da211bb44a55c97dd67116de6650884baef7ab0e40e"
+    },
+    "phase2c": {
+      "fileCount": 13,
+      "specificationSha256": "aa6244c0ea2a8e58074700b1c8a866c36b580ba6bfd71550743308bfce529099",
+      "filesSha256": "0b6048eb923af38d1bcb4f61027edfdf0e017ce84c68507df3761d848b4cca87",
+      "distributionSha256": "cad08026a39fe51e503633fb5945edb4442470cfe6be346d4d7e6b26146599fa",
+      "unchanged": true,
+      "zipSha256BeforeAndAfter": "87d7e7d20bdf17fa0c84fe6eeee015efb8c0c7750d7959500e695c65203bbb37"
+    }
+  },
+  "frontend": {
+    "tscApp": "PASS",
+    "tscNode": "PASS",
+    "viteProduction": "PASS",
+    "modules": 2304,
+    "oxlintWarningsOutsideChangedFiles": 15,
+    "assetSha256": {
+      "animation-DZaCtEil.js": "fadd439903c295728eef97ec3b82d15a893609901df9c5d6db5a432a05a3b5da",
+      "icons-B7Z7FPnK.js": "4035d56a46302b3f768837cd3824a1a91116e33de3f67a99ec87ec9530237b86",
+      "index-C5qTvc66.css": "3577ec105529ac7198f28d805fdac1d39be2dda657bc74473dd766498aff458c",
+      "index-Cw5PZgOY.js": "42e79745df6488c68aacb56a2262585acc9fbe4468a148ec40de32a9869a97de",
+      "react-Cxd4JP_p.js": "24765dfc05ff7400483561b831d8be17c16fffc42df6ce6e2978c288160cb9e3",
+      "rolldown-runtime-B0Z9INg1.js": "5e9b0d884d2ebb14e241ab38b43e41efb61bce2e74d71507b0b95b264fba4047"
+    }
+  },
+  "totals": {
+    "passed": 438,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "preChangeFrontend": {
+    "unchangedFrontend": true,
+    "testingApproved": true,
+    "browser": "PASSED",
+    "specificationSha256": "aa6244c0ea2a8e58074700b1c8a866c36b580ba6bfd71550743308bfce529099"
+  },
+  "unchangedTemplateSha256": {
+    "backend/studio/templates/App.tsx": "92429faee9fe3ca6c5af3cbcbe849aed87e944fd42effe17dcc69ac13de072a6",
+    "backend/studio/templates/Records.tsx": "3b7de69b56b2f318da9d6e9c0857b06c1443c1addd17bb122e16a72dedf48ea2",
+    "backend/studio/templates/RegistryApp.tsx": "7850ca0dace40d3091166a6569f76b873457b9ac5284387e71b6c46afb7b33a9",
+    "backend/studio/templates/fields.ts": "d6c9ccdebd2a92b4c327ec67811a855c8381628d702108fdbb41e0d651139037",
+    "backend/studio/templates/logic.ts": "f0025fcad386b2e29600bdefc02c2d6359bab88c875cd564b8c1d9d657ec1797",
+    "backend/studio/templates/registry-storage.ts": "c1a31afec64e1697d99d18037d4d08818ec584d7347e195c5bd1dd62563e1300",
+    "backend/studio/templates/registry-test.mjs": "e925a9aeb51b55342b4e264dff89e1e2fa5088fc3b83eda13620a90d11bc4a64",
+    "backend/studio/templates/storage.ts": "42891bad418cb2ef657e2ef126d18281b6f742a6d429b3b0720264054b3ec60c",
+    "backend/studio/templates/styles.css": "82219ca161c4ecdc0674c1683c7b5d91bd2df6d4b4b2f139982081845c30889b",
+    "backend/studio/templates/test.mjs": "5fe944fcc93002ca31d6ec2734e18a6229608f8ee9b35277b0c869639d68b07b"
+  },
+  "previousFeedbackEvidence": {
+    "verificationSha256": "b909417daa8ead49681042836b7e5c62e3c29684f9adca820f0f2b2540e7222f",
+    "browserSha256": "ffb70aa455c75cb65ef86d3eb9a89ae0cc7f75946d54c09b0a3f0026ae13fee1"
+  },
+  "originalIsolatedRun": {
+    "date": "2026-12-15",
+    "totals": {
+      "passed": 413,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "changedSourcePriorSha256": {
+      "backend/benchmarks/registry-acceptance.mjs": "32acc2d5ca07cbc3a7bd38e200a73ed2ce0514227af559a0eecff3151d77b5d2",
+      "backend/benchmarks/registry.test.mjs": "61ddc935198c457a3cc50ae9a8e57e84bf9579c5328b09c0d89103d2a75eae64",
+      "backend/studio/registry-review.mjs": "6c6843447cb96347d51765a36c58a8388dd7c294539de9fee187065451ffe5f1",
+      "src/components/dashboard/StageReview.tsx": "69ac8cd3af70cf9a1efad845bc548ad82b9832ba8ea34b0420e91b82a7d25597"
+    }
+  },
+  "priorIsolatedRun": {
+    "date": "2026-12-16",
+    "totals": {
+      "passed": 421,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "changedSourcePriorSha256": {
+      "backend/benchmarks/registry-acceptance.mjs": "f5d7fa72a606d30cf63e905b943b52d88c7f21ecea7824beb66e202d98e44ccd",
+      "backend/benchmarks/registry.test.mjs": "1652b83245ff6eb2129f43484fa60ea10bc803406a44b025b18aaf3bed3e2e35",
+      "backend/src/test/java/com/solaraith/backend/service/StudioCompilerTest.java": "f4d58401f2b044032670017b9f0e1029341bef3726e011e0a5713f3441c979fb",
+      "backend/studio/build.mjs": "930237fd5df10490c2e0e0af45c6211ab5f52aaa2069fbbb29616f606e651960",
+      "backend/studio/presets.mjs": "71acf9acaee6bd177965a21e838a4d8237199b195dd2f7fab048a9623a23a1ab",
+      "backend/studio/registry.mjs": "6a4293c7dab2b485e1d212abe9088ef71a99bdace6792b6b4446f008377e1bbe",
+      "src/components/dashboard/StageReview.tsx": "0454c313402e48cc85bec62e9f3b1b16cc88c1c2399b80003c92c385aff665cb"
+    }
+  },
+  "browserEvidenceSha256": "267ea38d8557cb2716c29cf801c1c6ed3798d1f073cd007c61c6cd614c689ffd"
+}

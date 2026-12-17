@@ -42,6 +42,13 @@ public class StageReviewController {
                                            @AuthenticationPrincipal UserPrincipal user) {
         return reviews.impact(project,build,user.getId(),id);
     }
+    @PostMapping("/{build}/review/recover")
+    public Map<String,UUID> recover(@PathVariable UUID project,@PathVariable UUID build,
+                                   @RequestBody StageReviewService.Recover request,@AuthenticationPrincipal UserPrincipal user) {
+        reviews.recover(project,build,user.getId(),request);
+        return Map.of("requestId",request.requestId());
+    }
+
     @PostMapping("/{build}/review/{action:approve|changes|retry|reopen|cancel|resume|authorize}")
     public Map<String,UUID> decide(@PathVariable UUID project,@PathVariable UUID build,@PathVariable String action,
                                    @RequestBody StageReviewService.Decision decision,@AuthenticationPrincipal UserPrincipal user) {

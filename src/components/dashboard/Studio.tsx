@@ -127,7 +127,7 @@ export default function Studio({project,initialReview=""}:{project:Project;initi
   async function submit(restore?:string) {
     setPending(true);setError("");
     try {
-      if(!restore&&continuingReview){await startReview(project.id,prompt.trim(),head?.id??null);selectReview("")}
+      if(!restore&&continuingReview){await startReview(project.id,prompt.trim(),head?.id??null,reviewBuild?.generator.startsWith("Interactive · Adaptive AI Studio")?"AIS":undefined);selectReview("")}
       else await submitBuild(project.id,prompt.trim(),head?.id??null,restore??null,!restore&&mode==="RULES"&&ai,mode);
       setRemoteConsent(false);
       select("");showSource(false);setPrompt("");

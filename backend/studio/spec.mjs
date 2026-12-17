@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import {validateRegistrySpecification} from './registry.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {foundation, gapMessage, sageSchema, unsupported} from './sage.mjs';
 
@@ -92,6 +93,10 @@ export function localPatch(prompt, previous) {
 }
 
 export function plan({name,key,prompt,previous,proposal,restore=false,policy,planner}) {
+  if (previous?.sage?.specificationVersion===2) {
+    if(!restore)throw Error('Registry releases require an approved revision.');
+    return validateRegistrySpecification(previous,key);
+  }
   const prev = previous ? specSchema.parse(previous) : null;
   if (prev && prev.key !== key) throw Error('Invalid project specification.');
   if(restore) {

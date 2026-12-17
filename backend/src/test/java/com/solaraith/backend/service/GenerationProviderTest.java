@@ -21,6 +21,37 @@ class GenerationProviderTest {
     private static final UUID PROJECT = UUID.randomUUID();
     private static final UUID WORKFLOW = UUID.randomUUID();
 
+    @Test void interactiveComponentUsesExistingRemoteConsentAndPerFileReservations() throws Exception {
+        var env=configuration().withProperty("app.generation.remote.allowed-workflows","")
+                .withProperty("app.generation.capabilities.website.provider","openai-compatible")
+                .withProperty("app.generation.interactive.model","local-only");
+        var limits=new RemoteGenerationLimits(env);
+        var transport=mock(OpenAiCompatibleGenerationProvider.Transport.class);
+        var local=mock(GenerationProvider.class);
+        var ai=service(env,limits,transport,local);
+        var truncated=response(200,"""
+                {"choices":[{"message":{"content":"{"},"finish_reason":"max_output_tokens"}],
+                "usage":{"prompt_tokens":17,"completion_tokens":6}}
+                """);
+        when(transport.send(any())).thenReturn(truncated);
+        Runnable generate=()->limits.withinWorkflow(PROJECT,WORKFLOW,()->{
+            var result=ai.interactive("synthetic",InteractiveComponent.SCHEMA,FrontendWebsite.APP);
+            assertEquals("remote-test",result.inference().model());
+            assertTrue(InteractiveComponent.truncated(result.finishReason()));
+            assertEquals(6,result.completionTokens());
+        });
+        assertEquals("CONSENT_REQUIRED",assertThrows(AiService.GenerationFailure.class,generate::run).category());
+        verifyNoInteractions(transport);
+        for(int i=0;i<2;i++) {
+            limits.approveWorkflow(PROJECT,WORKFLOW);
+            generate.run();
+        }
+        limits.approveWorkflow(PROJECT,WORKFLOW);
+        assertEquals("BUDGET",assertThrows(AiService.GenerationFailure.class,generate::run).category());
+        verify(transport,times(2)).send(any());
+        verifyNoInteractions(local);
+    }
+
     @Test
     void disabledRemoteDoesNotSendOrFallBackToLocal() throws Exception {
         var env = configuration().withProperty("app.generation.remote.enabled", "false");

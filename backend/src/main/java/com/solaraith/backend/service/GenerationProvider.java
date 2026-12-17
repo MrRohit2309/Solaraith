@@ -6,7 +6,12 @@ interface GenerationProvider {
     String id();
 
     record Request(GenerationCapability capability, String artifactPath, String prompt, Map<String, Object> schema,
-                   AiService.Inference inference) {}
+                   AiService.Inference inference, Runnable dispatch) {
+        Request(GenerationCapability capability, String artifactPath, String prompt, Map<String,Object> schema,
+                AiService.Inference inference) {
+            this(capability,artifactPath,prompt,schema,inference,()->{});
+        }
+    }
 
     record Response(String content, String model, Integer promptTokens, Integer completionTokens, String finishReason) {}
 

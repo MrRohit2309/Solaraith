@@ -85,9 +85,9 @@ public class FrontendAgentService {
         return artifacts.studioWebsite(task,brief);
     }
 
-    java.util.Map<String,String> reviewedWebsite(WorkflowTask task,String brief,WorkflowArtifactService artifacts) {
+    InteractiveComponent.Candidate reviewedWebsite(WorkflowTask task,InteractiveComponent.Brief brief,WorkflowArtifactService artifacts) {
         validateTask(task);
-        return artifacts.generateWebsiteBundle(task,brief,artifacts.websiteTooling(),null);
+        return artifacts.reviewedComponent(task,brief);
     }
 
     private void validateTask(WorkflowTask task) {

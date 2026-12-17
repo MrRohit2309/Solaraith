@@ -1,0 +1,4 @@
+{
+  "body": "<div className=\"app-container\"> <div className=\"dashboard\"> <h1>TaskFlow AI</h1> <button className=\"add-task\" data-testid=\"primary-action\" onClick={addTask}>Add Task</button> <div className=\"task-list\"> {tasks.map((task, index) => ( <div key={index} className={task.completed ? 'completed-task' : 'task'}> <span>{task.title}</span> <button onClick={() => markTaskAsCompleted(task.id)}>Complete</button> <button onClick={() => deleteTask(task.id)}>Delete</button> </div> ))} </div> <p className=\"completed-task-counter\">Completed Tasks: {completedTasksCount}</p> </div> </div>",
+  "hooks": ["useState", "useEffect"]
+}

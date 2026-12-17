@@ -28,6 +28,11 @@ final class OllamaGenerationProvider implements GenerationProvider {
             if (inference.maxOutput() != null) options.numPredict(inference.maxOutput());
             if (inference.temperature() != null) options.temperature(inference.temperature());
             if (request.schema() != null) options.format(request.schema());
+            try {
+                request.dispatch().run();
+            } catch (RuntimeException unavailable) {
+                throw new AiService.GenerationFailure(id(),"DISABLED","Interactive dispatch cancelled, duplicated or accounting unavailable.");
+            }
             var response = client.prompt().user(request.prompt()).options(options.build()).call().chatResponse();
             if (response == null || response.getResult() == null) {
                 throw new AiService.GenerationFailure(id(), "EMPTY_RESPONSE", "Ollama returned no generation.");

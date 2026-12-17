@@ -43,6 +43,9 @@ app:
     # provider, model, context, max-output, temperature, timeout (for example 45s).
     # Capabilities: requirements, architecture, route-inventory, endpoint-metadata,
     # frontend, website, backend, database, testing, code-review, devops.
+    # Interactive AI Frontend inherits website. Optional app.generation.interactive
+    # overrides: model, context, max-output, temperature and timeout (Ollama only),
+    # plus deterministic-styling. Provider and authorization remain on WEBSITE.
     website:
       max-attempts: ${SOLARAITH_WEBSITE_MAX_ATTEMPTS:2}
       tooling-root: ${SOLARAITH_WEBSITE_TOOLING_ROOT:}

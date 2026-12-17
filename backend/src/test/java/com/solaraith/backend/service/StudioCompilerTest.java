@@ -61,6 +61,65 @@ class StudioCompilerTest {
         assertThrows(IllegalArgumentException.class,()->compiler.compile(direct,(stage,log)->{}));
     }
 
+    @Test void registryCompilerChecksTheApprovedProjectionAndRestoresItsArchive() throws Exception {
+        var root=Path.of("").toAbsolutePath();
+        if(!Files.isRegularFile(root.resolve("backend/studio/build.mjs"))) root=root.getParent();
+        var json=new ObjectMapper();
+        var compiler=new StudioCompiler(json,root.toString());
+        var key=UUID.randomUUID().toString();
+        var draft=compiler.plan(json.createObjectNode().put("key",key).put("name","Typed tasks")
+                .put("reviewStage","REQUIREMENT").put("prompt","Preset: tasks"));
+        var design=json.createObjectNode().put("reviewStage","ARCHITECTURE").put("feedback","Search by Owner");
+        design.set("approved",draft);
+        var spec=compiler.plan(design).required("specification");
+        assertEquals(1,spec.at("/sage/registryVersion").asInt());
+        assertEquals("choice",spec.at("/sage/entities/0/fields/2/constraints/type").asText());
+        assertEquals("records-0-f5",spec.at("/sage/entities/0/search/0").asText());
+        var input=json.createObjectNode().put("key",key);
+        input.set("approvedSpecification",spec);
+        var approved=compiler.compile(input,(step,log)->{});
+        assertEquals(spec,approved.spec());
+        var model=json.readTree(approved.files().required("src/model.json").asText());
+        assertEquals(spec.required("sage"),model.required("sage"));
+        var restore=json.createObjectNode().put("key",key).put("restore",true);
+        restore.set("previous",spec);
+        restore.set("base",approved.files());
+        var restored=compiler.compile(restore,(step,log)->{});
+        assertEquals(approved.files(),restored.files());
+        assertArrayEquals(approved.zip(),restored.zip());
+        ((ObjectNode)spec.at("/sage/entities/0/fields/2/constraints")).put("type","text");
+        assertThrows(IllegalArgumentException.class,()->compiler.compile(input,(step,log)->{}));
+        assertThrows(IllegalArgumentException.class,()->compiler.compile(restore,(step,log)->{}));
+    }
+
+    @Test void semanticInventoryCannotDowngradeItsGeneratorOrRestoreWithOldValidator() throws Exception {
+        var root=Path.of("").toAbsolutePath();
+        if(!Files.isRegularFile(root.resolve("backend/studio/build.mjs"))) root=root.getParent();
+        var json=new ObjectMapper();
+        var compiler=new StudioCompiler(json,root.toString());
+        var key=UUID.randomUUID().toString();
+        var draft=compiler.plan(json.createObjectNode().put("key",key).put("name","Inventory fixture")
+                .put("reviewStage","REQUIREMENT").put("prompt","Preset: inventory"));
+        var design=json.createObjectNode().put("reviewStage","ARCHITECTURE");
+        design.set("approved",draft);
+        var spec=compiler.plan(design).required("specification");
+        assertEquals("studio-templates/3",spec.at("/sage/generatorVersion").asText());
+        var input=json.createObjectNode().put("key",key);
+        input.set("approvedSpecification",spec);
+        var built=compiler.compile(input,(step,log)->{});
+        var restore=json.createObjectNode().put("key",key).put("restore",true);
+        restore.set("previous",spec);
+        ObjectNode files=built.files().deepCopy();
+        restore.set("base",files);
+        var restored=compiler.compile(restore,(step,log)->{});
+        assertEquals(built.files(),restored.files());
+        assertArrayEquals(built.zip(),restored.zip());
+        files.put("src/fields.ts",Files.readString(root.resolve("backend/studio/templates/fields.ts")));
+        assertThrows(IllegalArgumentException.class,()->compiler.compile(restore,(step,log)->{}));
+        ((ObjectNode)spec.required("sage")).put("generatorVersion","studio-templates/2");
+        assertThrows(IllegalArgumentException.class,()->compiler.compile(input,(step,log)->{}));
+    }
+
     @Test void planOnlyEntryProducesTheSpecificationUsedByTheStudioBuild() throws Exception {
         Path current=Path.of("").toAbsolutePath().normalize();
         Path root=Files.isRegularFile(current.resolve("backend/studio/plan.mjs"))?current:current.getParent();

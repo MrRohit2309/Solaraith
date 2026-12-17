@@ -50,6 +50,26 @@ final class CompilerGuidedGeneration {
     }
 
     static String react(Map<String, List<String>> imports, String body) {
+        if (!body.matches("(?s).*\\breturn\\s*\\(?\\s*<[A-Za-z].*")) {
+            throw new IllegalArgumentException("Render the project-specific JSX from the component body.");
+        }
+        return reactModule(imports, body, "");
+    }
+
+    static String reviewedReact(List<String> hooks, String body) {
+        return reviewedReact(hooks,body,false);
+    }
+
+    static String reviewedReact(List<String> hooks, String body, boolean defaultReact) {
+        // Strict TypeScript verifies every reachable return against the trusted signature.
+        hooks.forEach(CompilerGuidedGeneration::identifier);
+        String bindings = hooks.isEmpty() ? "" : "{ " + String.join(", ",hooks) + " }";
+        if (defaultReact) bindings = bindings.isEmpty() ? "React" : "React, " + bindings;
+        return "import " + bindings + " from \"react\";\n\nexport default function App(): React.ReactElement | null {\n"
+                + body + "\n}\n";
+    }
+
+    private static String reactModule(Map<String, List<String>> imports, String body, String returnType) {
         var scaffold = new StringBuilder();
         imports.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
             if (!Set.of("react", "./api").contains(entry.getKey())) throw new IllegalArgumentException("Unsupported import.");
@@ -57,10 +77,8 @@ final class CompilerGuidedGeneration {
             scaffold.append("import { ").append(String.join(", ", entry.getValue()))
                     .append(" } from \"").append(entry.getKey()).append("\";\n");
         });
-        if (!body.matches("(?s).*\\breturn\\s*\\(?\\s*<[A-Za-z].*")) {
-            throw new IllegalArgumentException("Render the project-specific JSX from the component body.");
-        }
-        return scaffold.append("\nexport default function App() {\n").append(body.indent(2)).append("}\n").toString();
+        return scaffold.append("\nexport default function App()").append(returnType).append(" {\n")
+                .append(body.indent(2)).append("}\n").toString();
     }
 
     static String javaService(String name, String repository, String interfaceName,

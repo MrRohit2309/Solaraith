@@ -2,6 +2,24 @@ import {chromium} from 'playwright-core';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
+async function fillRequired(form,fields) {
+  for(const f of fields) {
+    if(!f.required || f.default!==undefined)continue;
+    const control=form.getByLabel(f.name,{exact:true});
+    const c=f.constraints;
+    const n=Math.max(c.minLength??0,1);
+    switch(c.type) {
+      case 'choice': await control.selectOption(c.values[0]);break;
+      case 'boolean': await control.selectOption('false');break;
+      case 'integer': case 'decimal': await control.fill(String(c.min));break;
+      case 'date': await control.fill('2026-01-31');break;
+      case 'phone': await control.fill('1234567'.padEnd(n,'-'));break;
+      case 'email': await control.fill('a@b.c'.padEnd(n,'d'));break;
+      default: await control.fill('X'.repeat(n));
+    }
+  }
+}
+
 // Only the exact bundle produced from the trusted manifest is served, entirely in memory.
 export async function exercise(spec) {
   const browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true,timeout:15000});
@@ -28,7 +46,8 @@ export async function exercise(spec) {
       assert.ok((await page.locator('main h1').first().innerText()).trim());
       const form=page.locator('form.editor');
       if(await form.count()) {
-        for(const input of await form.locator('input').all()) {
+        if(spec.sage?.specificationVersion===2)await fillRequired(form,spec.sage.entities[0].fields);
+        else for(const input of await form.locator('input').all()) {
           const type=await input.getAttribute('type');
           if(type!=='date') await input.fill(type==='number'?'15':type==='email'?'test@example.test':'Smoke test');
         }

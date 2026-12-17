@@ -4,7 +4,7 @@ import java.util.Locale;
 
 public enum GenerationCapability {
     DEFAULT, REQUIREMENTS, ARCHITECTURE, ROUTE_INVENTORY, ENDPOINT_METADATA,
-    FRONTEND, WEBSITE, BACKEND, DATABASE, TESTING, CODE_REVIEW, DEVOPS;
+    FRONTEND, WEBSITE, AIS, BACKEND, DATABASE, TESTING, CODE_REVIEW, DEVOPS;
 
     String propertyName() {
         return name().toLowerCase(Locale.ROOT).replace('_', '-');

@@ -33,7 +33,10 @@ async function proof(name,focus=reviewPanel().getByRole('heading',{level:3})) {
   await page.screenshot({path:dir+'/'+name+'.png'});
 }
 const calls=[];
-const nativeTest=process.argv[3]==='--native';
+const registryTest=process.argv[3]==='--registry';
+const archive=()=>sql("select md5(coalesce(string_agg(row_to_json(a)::text,'|' order by workflow_id),'')) from remote_generation_archive a");
+const archiveBefore=registryTest?archive():null;
+const nativeTest=registryTest||process.argv[3]==='--native';
 let inferenceRequests=0;
 const deletionTest=process.argv[3]==='--deletion';
 let freeze=false;
@@ -66,7 +69,7 @@ const mock=createServer(async(req,res)=>{
     }else if(fields.includes('routes')){
       calls.push('Architecture');output.routes='Task dashboard';output.components='Task form and task list';
       assert.ok(prompt.includes('Tasks have a due date'));
-    }else if(fields.includes('source')){
+    }else if(fields.includes('source')||fields.includes('hooks')){
       calls.push('Frontend');
       if(prompt.includes('Invalid fixture'))output.source='export default function App(){return <main className="card">{missingVariable}</main>}';
       else {
@@ -82,6 +85,18 @@ export default function App(){
  <label>Title<input required name="title"/></label><label>Due date<input name="date" type="date"/></label><button>Save</button></form>}
  <ul>{tasks.map((t,i)=><li key={i}>{t}</li>)}</ul></main>;
 }`;
+      }
+      if(fields.includes('hooks')){
+        assert.ok(prompt.includes('Tasks have a due date')&&prompt.includes('Task form and task list'));
+        assert.match(prompt,/Complete JSON within \d+ output tokens/);
+        assert.equal(data.format.additionalProperties,false);
+        output.hooks=['useState'];
+        output.body=output.source.slice(output.source.indexOf('App(){')+6,-1);
+        delete output.source;
+        if(!prompt.includes('Invalid fixture')&&!deletionTest&&prompt.includes('cream background')&&!prompt.includes('Correction [')) {
+          assert.match(prompt,/taskflow-fixture/);
+          output.body='<html><body>bad response</body></html>';
+        }
       }
     }else{
       calls.push('Code review');assert.ok(prompt.includes('taskflow-fixture')&&prompt.includes('PASSED'));
@@ -107,9 +122,10 @@ async function boot(remote=false) {
     SERVER_ADDRESS:'127.0.0.1',PORT:'19531',DB_URL:'jdbc:postgresql://127.0.0.1:'+port+'/phase1_test',
     DB_USERNAME:'review',DB_PASSWORD:dbPassword,JWT_SECRET:tokenKey,JPA_DDL_AUTO:'validate',
     OLLAMA_BASE_URL:'http://127.0.0.1:19533',OLLAMA_MODEL:'phase1-taskflow',SOLARAITH_REMOTE_ENABLED:String(remote),
+    ...(registryTest?{APP_STUDIO_REVIEW_POLL_MS:'200'}:{}),
     SOLARAITH_STUDIO_ORCHESTRATION_ENABLED:String(deletionTest),
     SOLARAITH_REMOTE_ENDPOINT:'http://127.0.0.1:19533/v1/chat/completions',
-    SOLARAITH_MOCK_INFERENCE:String(!nativeTest),SOLARAITH_STAGE_REVIEWS:'true',SOLARAITH_WEBSITE_MAX_ATTEMPTS:'1',
+    SOLARAITH_MOCK_INFERENCE:String(!nativeTest),SOLARAITH_STAGE_REVIEWS:'true',SOLARAITH_WEBSITE_MAX_ATTEMPTS:deletionTest?'1':'2',
     SOLARAITH_WEBSITE_DETERMINISTIC_STYLING:'true',SOLARAITH_WEBSITE_TOOLING_ROOT:root,CORS_ALLOWED_ORIGINS:origin
   },'backend');
   await until(async()=>{assert.equal(backend.exitCode,null,'isolated backend exited');return fetch(api+'/auth/me').then(r=>r.status===401).catch(()=>false)},'isolated backend');
@@ -214,7 +230,20 @@ try{
     {PATH:process.env.PATH,HOME:dir},'web');
   await until(()=>fetch(origin).then(r=>r.ok).catch(()=>false),'frontend');
   const user=await account();token=user.token;
-  if(nativeTest) {
+  if(registryTest) {
+    const {verifyRegistry}=await import('./registry-acceptance.mjs');
+    const releases=await verifyRegistry({json,request,post,decision,revision,details,stage,pass,until,sha,
+      selectWorkspace:(id,b)=>{project=id;build=b;path='/projects/'+project+'/builds/'+build.id;},
+      open:async()=>{await openBrowser(user);return page;},close:()=>browser.close()});
+    assert.deepEqual(errors,[]);
+    assert.equal(inferenceRequests,0);
+    assert.equal(ledger(),ledgerBefore);
+    assert.equal(archive(),archiveBefore);
+    pass('Registry runs made no inference calls, raised no page errors and preserved both accounting tables');
+    writeFileSync(dir+'/registry.json',JSON.stringify({checks,releases,inferenceRequests,
+      ledgerUnchanged:true,archiveUnchanged:true},null,2)+'\n');
+    console.log(checks.length+' registry checks passed');
+  } else if(nativeTest) {
     await verifyNative(user);
   } else if(deletionTest) {
     const {verifyDeletion}=await import('./project-deletion.mjs');
@@ -248,7 +277,11 @@ async function verifyStageReview(user) {
   project=await page.evaluate(()=>sessionStorage.getItem('solaraith_selected_project_id'));
   const base='/projects/'+project+'/builds';
   [build]=await json(base);path=base+'/'+build.id;runpath='/projects/'+project+'/workflows/'+build.workflowRunId;
+  const totals=()=>sql(`select attempts||':'||tokens from application_builds where id='${build.id}'`);
+  const events=id=>sql(`select count(*)||':'||sum(coalesce(prompt_tokens,0)+coalesce(completion_tokens,0)) from agent_logs where message like '%${id}%provider dispatch%'`);
   let req=await stage('REQUIREMENT');
+  assert.equal(totals(),'1:30');assert.equal(events(req.id),'1:30');
+  pass('A successful revision records exactly one provider dispatch and reported usage');
   assert.equal((await details()).history.length,1);assert.deepEqual(calls,['Requirement']);
   pass('Requirement executes and pauses with seven stages waiting');
   await pause(1100);assert.equal((await details()).history.length,1);
@@ -306,6 +339,13 @@ async function verifyStageReview(user) {
   await feedback('Use a cream background');await uiClick('Request Changes');
   await browser.close();
   const revised=await until(async()=>{const h=await stage('FRONTEND');return h.number===2&&h},'revised frontend');
+  assert.equal(output.provenance.styling,'Deterministic');
+  assert.equal(output.provenance.implementation,'Mock component body');
+  assert.match(output.provenance.scaffold,/Trusted React/);
+  assert.equal((await revision(revised)).usage.attempts,2);
+  assert.equal(events(revised.id),'2:60');
+  assert.equal(sql(`select failure_category from agent_logs where message like '%${revised.id}%' and attempt_number=1`),'HTML');
+  pass('Approved fields, trusted scaffold, rejected HTML and corrected component recorded on the same revision');
   assert.match((await revision(revised)).source['src/App.tsx'],/#fff4da/);
   assert.ok(!(await revision(front)).source['src/App.tsx'].includes('#fff4da'));
   pass('Frontend revision applies feedback and preserves earlier source');
@@ -329,6 +369,10 @@ async function verifyStageReview(user) {
   await browser.close();
   assert.ok((await post('changes',decision(revised,{feedback:'Invalid fixture'}))).ok);
   const failed=await stage('FRONTEND','FAILED');
+  assert.equal(events(failed.id),'2:60');
+  assert.equal(totals(),calls.length+':'+calls.length*30);
+  assert.equal((await post('approve',decision(failed))).status,409);
+  pass('Exhaustion retains both attempts and rejects approval without counting compiler steps');
   assert.equal((await request(path+'/review/revisions/'+failed.id+'/source')).status,404);
   assert.match((await revision(revised)).source['src/App.tsx'],/#fff4da/);
   pass('Failed revision has no candidate and previous validated version survives');
@@ -382,7 +426,13 @@ async function verifyStageReview(user) {
   await browser.close();
   await stop(backend,'SIGKILL');freeze=false;await boot();
   req=await stage('REQUIREMENT','FAILED');assert.match(req.diagnostic,/interrupted/i);
-  assert.ok((await post('retry',decision(req))).ok);req=await stage('REQUIREMENT');
+  assert.equal(events(req.id),'1:0');
+  const beforeRetry=calls.length;
+  const retry=decision(req);
+  assert.ok((await post('retry',retry)).ok);assert.ok((await post('retry',retry)).ok);req=await stage('REQUIREMENT');
+  assert.equal(calls.length,beforeRetry+1);
+  assert.equal(events(req.id),'1:30');assert.equal(totals(),calls.length+':'+(calls.length-1)*30);
+  pass('Worker death preserves dispatch with unknown tokens and duplicate retry records only one new event');
   pass('Interrupted dispatch recovered and explicitly retried once');
   assert.deepEqual(await json(base+'/'+release.id+'/preview'),(await revision(front)).preview);
   pass('Published preview survives failed revision and retry');
@@ -391,6 +441,19 @@ async function verifyStageReview(user) {
   assert.ok((await post('resume',decision(req))).ok);assert.equal((await stage('REQUIREMENT')).id,req.id);
   pass('Cancellation blocks execution and resume restores the waiting candidate');
   assert.equal(sha(Buffer.from(await (await request(zipPath)).arrayBuffer())),zipSha);pass('Reopening preserves the prior numbered release');
+  const held=holdNextInference();
+  try {
+    assert.ok((await post('changes',decision(req,{feedback:'Keep the due date'}))).ok);
+    await Promise.race([held.started,pause(15000).then(()=>{throw Error('No dispatch')})]);
+    const running=await stage('REQUIREMENT','RUNNING');
+    assert.ok((await post('cancel',decision(running))).ok);
+  } finally {held.release()}
+  await until(()=>totals()===calls.length+':'+(calls.length-1)*30,'late usage');
+  const cancelled=await stage('REQUIREMENT','FAILED');
+  assert.equal(events(cancelled.id),'1:30');
+  assert.equal((await details()).status,'CANCELLED');
+  assert.equal((await request(path+'/review/revisions/'+cancelled.id+'/source')).status,404);
+  pass('Late response settles cancelled usage once without publishing stale work');
   const legacy=await json('/projects',{body:{name:'Legacy fixture',description:'Legacy browser project'}});
   const old=await json('/projects/'+legacy.id+'/workflows?mode=FRONTEND_FIRST',{method:'POST'});
   assert.equal((await json('/projects/'+legacy.id+'/workflows/'+old.id+'/tasks')).length,8);
@@ -434,7 +497,6 @@ async function verifyStageReview(user) {
 }
 
 async function verifyNative(user) {
-  const archive=()=>sql("select md5(coalesce(string_agg(row_to_json(a)::text,'|' order by workflow_id),'')) from remote_generation_archive a");
   const archived=archive();
   const prompt='Task management dashboard. Task creation, editing and deletion. Task title, description, priority and status. Task completion tracking. Search and filtering. Browser localStorage persistence. React and TypeScript frontend. No backend API or external database.';
   await openBrowser(user);

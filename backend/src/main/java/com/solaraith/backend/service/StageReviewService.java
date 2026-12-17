@@ -16,14 +16,25 @@ import java.util.*;
 public class StageReviewService {
     public record Start(String prompt, UUID parent, String policy) {}
     public record Decision(UUID requestId, UUID revisionId, int number, String digest, String feedback, String impact) {}
+    public record Recover(UUID requestId,UUID revisionId,int number,String app,String styles) {}
+    record RecoverySource(String app,String styles) {}
     public record Header(UUID id, TaskStage stage, int number, boolean current, String state, String digest,
                          String feedback, String diagnostic, JsonNode inputs, Instant created) {}
     public record AffectedArtifact(UUID revision, String type, String digest) {}
     public record Impact(List<Header> revisions,List<AffectedArtifact> artifacts,String digest) {}
     record Work(AgentArtifactStore.Scope scope, Header revision, WorkflowTask task, String prompt,
-                JsonNode previous, Map<TaskStage,JsonNode> approved, boolean remote, GenerationPolicy policy) {}
+                JsonNode previous, Map<TaskStage,JsonNode> approved, boolean remote, GenerationPolicy policy, boolean adaptive, RecoverySource recovery) {
+        Work(AgentArtifactStore.Scope scope, Header revision, WorkflowTask task, String prompt,
+             JsonNode previous, Map<TaskStage,JsonNode> approved, boolean remote, GenerationPolicy policy) {
+            this(scope,revision,task,prompt,previous,approved,remote,policy,false,null);
+        }
+    }
     static final String PREFIX="Interactive · ";
     static final String NATIVE=PREFIX+"Native";
+    static final String AIS=PREFIX+"Adaptive AI Studio";
+    static final String AIS_MOCK=AIS+" (mock)";
+
+    private static boolean adaptive(String generator) {return AIS.equals(generator)||AIS_MOCK.equals(generator);}
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final ProjectRepository projects;
@@ -33,16 +44,17 @@ public class StageReviewService {
     private final AgentArtifactStore artifacts;
     private final RemoteGenerationLimits limits;
     private final ProductInput guard;
+    private final GeneratedFileRepository candidateFiles;
     private final boolean enabled, mock;
 
     StageReviewService(JdbcTemplate db,ObjectMapper json,ProjectRepository projects,ApplicationBuildRepository builds,
                        WorkflowTaskRepository tasks,StudioWorkflowService workflows,AgentArtifactStore artifacts,
-                       RemoteGenerationLimits limits,ProductInput guard,
+                       RemoteGenerationLimits limits,ProductInput guard,GeneratedFileRepository candidateFiles,
                        @Value("${app.studio.review.enabled:false}") boolean enabled,
                        @Value("${SOLARAITH_MOCK_INFERENCE:false}") boolean mock) {
         this.db=db; this.json=json; this.projects=projects; this.builds=builds; this.tasks=tasks;
         this.workflows=workflows; this.artifacts=artifacts; this.limits=limits; this.guard=guard;
-        this.enabled=enabled; this.mock=mock;
+        this.enabled=enabled; this.mock=mock; this.candidateFiles=candidateFiles;
     }
     private static ResourceNotFoundException missing() { return new ResourceNotFoundException("Review workspace unavailable."); }
     static void require(boolean ok,String message) { if(!ok) throw new DuplicateResourceException(message); }
@@ -63,7 +75,8 @@ public class StageReviewService {
         require(p.isStudio(),"Select a versioned Studio project.");
         guard.safe(request.prompt());
         boolean nativeReview="NATIVE".equals(request.policy());
-        if(request.policy()!=null && !nativeReview && !"ADVANCED".equals(request.policy()))
+        boolean adaptive="AIS".equals(request.policy());
+        if(request.policy()!=null && !nativeReview && !adaptive && !"ADVANCED".equals(request.policy()))
             throw new IllegalArgumentException("Unknown interactive generation policy.");
         if(nativeReview) guard.safe(p.getName());
         var history=builds.findAllByProjectIdOrderByCreatedDesc(project);
@@ -77,7 +90,7 @@ public class StageReviewService {
                 "Continue a Rules release using its original generation mode.");
         var b=new ApplicationBuild();
         b.project=p; b.parentId=head; b.prompt=request.prompt();
-        b.generator=nativeReview?NATIVE:PREFIX+(mock?"Mock inference":"AI agents");
+        b.generator=nativeReview?NATIVE:adaptive?(mock?AIS_MOCK:AIS):PREFIX+(mock?"Mock inference":"AI agents");
         var run=workflows.create(p,b);
         builds.saveAndFlush(b);
         db.update("insert into studio_reviews(build_id) values (?)",b.id);
@@ -108,8 +121,19 @@ public class StageReviewService {
     @Transactional(readOnly=true)
     public Map<String,Object> details(UUID project,UUID build,UUID owner) {
         var b=owned(project,build,owner,false);
-        return Map.of("stages",TaskStage.values(),"status",b.status,"history",history(build),"generator",b.generator,
+        var response=Map.<String,Object>of("stages",TaskStage.values(),"status",b.status,"history",history(build),"generator",b.generator,
                 "decisions",db.queryForList("select action,revision_id,created_at from studio_review_decisions where build_id=? order by created_at",build));
+        if(!adaptive(b.generator) || !"RUNNING".equals(b.status)) return response;
+        var adaptive=new LinkedHashMap<>(response);
+        var active=db.queryForList("""
+                select l.artifact_path as file, l.attempt_number as attempt
+                from agent_logs l join workflow_tasks t on t.id=l.workflow_task_id
+                join studio_stage_revisions r on r.build_id=? and r.stage=t.stage and r.current and r.state='RUNNING'
+                where t.workflow_run_id=? and l.artifact_path is not null and strpos(l.message,r.id::text)>0
+                order by l.timestamp desc limit 1
+                """,build,b.getWorkflowRun().getId());
+        adaptive.put("progress",active.isEmpty()?Map.of():active.getFirst());
+        return adaptive;
     }
     @Transactional(readOnly=true)
     public JsonNode candidate(UUID project,UUID build,UUID owner,UUID revision,String field) {
@@ -192,7 +216,7 @@ public class StageReviewService {
                 } else if(action.equals("retry")) {
                     require(h.state.equals("FAILED"),"Only failed work can retry.");feedback=h.feedback;
                 } else require(h.state.equals("REVIEW") || h.state.equals("FAILED"),"Wait for execution to finish.");
-                if(h.stage!=TaskStage.REQUIREMENT && h.stage!=TaskStage.ARCHITECTURE && feedback.toLowerCase(Locale.ROOT)
+                if(!adaptive(b.generator) && h.stage!=TaskStage.REQUIREMENT && h.stage!=TaskStage.ARCHITECTURE && feedback.toLowerCase(Locale.ROOT)
                         .matches("(?s).*(server.side|postgres|external database|spring boot|rest api|backend service).*"))
                     throw new IllegalArgumentException("Reopen Requirements and Architecture to review the requested server-side scope.");
                 if(NATIVE.equals(b.generator) && h.stage.ordinal()>TaskStage.ARCHITECTURE.ordinal() && !feedback.isBlank())
@@ -215,13 +239,91 @@ public class StageReviewService {
             case "resume" -> {
                 require("CANCELLED".equals(b.status),"Only a cancelled workspace can resume.");
                 b.finished=null;b.getWorkflowRun().setStatus(WorkflowStatus.RUNNING);b.project.setStatus(ProjectStatus.BUILDING);
-                b.status=switch(h.state){case "REVIEW"->"AWAITING_REVIEW";case "FAILED"->"STAGE_FAILED";default->queueStatus(b);};
+                b.status=switch(h.state){case "REVIEW"->"AWAITING_REVIEW";case "FAILED"->"STAGE_FAILED";default->adaptive(b.generator)&&h.stage==TaskStage.FRONTEND
+                        &&source(b,h.id,"recovery")!=null?"QUEUED":queueStatus(b);};
             }
             default -> throw new IllegalArgumentException("Unknown review decision.");
         }
         db.update("insert into studio_review_decisions(build_id,request_id,actor,action,revision_id,fingerprint) values (?,?,?,?,?,?)",
                 build,d.requestId,owner,action,h.id,fingerprint);
     }
+    @Transactional
+    public void recover(UUID project,UUID build,UUID owner,Recover request) {
+        var b=owned(project,build,owner,true);
+        require(adaptive(b.generator),"Source recovery is available only in AIS.");
+        if(request==null || request.requestId==null || request.revisionId==null)
+            throw new IllegalArgumentException("Recovery and revision identities are required.");
+        validateRecoveryFile(request.app);
+        validateRecoveryFile(request.styles);
+        String fingerprint=AgentArtifactStore.sha256("recover"+json.valueToTree(request));
+        var prior=db.queryForList("select fingerprint from studio_review_decisions where build_id=? and request_id=?",
+                String.class,build,request.requestId);
+        if(!prior.isEmpty()) {
+            require(prior.getFirst().equals(fingerprint),"Request ID was reused.");
+            return;
+        }
+        checkHead(b);
+        var h=current(history(build),request.revisionId);
+        require(h.stage==TaskStage.FRONTEND && h.number==request.number && "FAILED".equals(h.state)
+                && "STAGE_FAILED".equals(b.status),"Select the current failed Frontend revision.");
+        verifyInputs(build,h);
+        var checkpoint=source(b,h.id,"compiled");
+        String app=request.app==null && checkpoint!=null?checkpoint.app:request.app;
+        String styles=request.styles==null && request.app==null && checkpoint!=null?checkpoint.styles:request.styles;
+        if(app==null) throw new IllegalArgumentException("Upload App.tsx because this revision has no compiled App checkpoint.");
+
+        supersede(b,h);
+        UUID revision=enqueue(b,TaskStage.FRONTEND,h.feedback);
+        saveCandidate(b,revision,"recovery","App.tsx",app);
+        if(styles!=null) saveCandidate(b,revision,"recovery","styles.css",styles);
+        b.status="QUEUED"; // Recovery does not dispatch any inference.
+        db.update("insert into studio_review_decisions(build_id,request_id,actor,action,revision_id,fingerprint) values (?,?,?,'recover',?,?)",
+                build,request.requestId,owner,h.id,fingerprint);
+    }
+
+    private void validateRecoveryFile(String content) {
+        if(content==null) return;
+        if(content.isBlank() || content.length()>32000 || content.indexOf(0)>=0 ||
+                content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>32000)
+            throw new IllegalArgumentException("Each recovery file must be nonempty UTF-8 source of at most 32,000 bytes.");
+        ProductInput.rejectMetadata(content);
+    }
+
+    private static String candidatePath(UUID revision,String kind,String name) {
+        return "ais/"+kind+"/"+revision+"/"+name;
+    }
+
+    private RecoverySource source(ApplicationBuild build,UUID revision,String kind) {
+        var rows=candidateFiles.findByProjectIdAndWorkflowRunId(build.project.getId(),build.getWorkflowRun().getId());
+        String app=null,styles=null;
+        for(var file:rows) {
+            if(file.getPath().equals(candidatePath(revision,kind,"App.tsx"))) app=file.getContent();
+            if(file.getPath().equals(candidatePath(revision,kind,"styles.css"))) styles=file.getContent();
+        }
+        return app==null?null:new RecoverySource(app,styles);
+    }
+
+    private void saveCandidate(ApplicationBuild build,UUID revision,String kind,String name,String content) {
+        String path=candidatePath(revision,kind,name);
+        var file=candidateFiles.findByProjectIdAndPath(build.project.getId(),path).orElseGet(()->{
+            var created=new GeneratedFile(build.project,path,name.endsWith(".tsx")?"tsx":"css",content,1);
+            created.setWorkflowRun(build.getWorkflowRun());
+            return created;
+        });
+        require(file.getWorkflowRun().getId().equals(build.getWorkflowRun().getId()),"Candidate scope changed.");
+        file.setContent(content);
+        candidateFiles.save(file);
+    }
+
+    @Transactional
+    public void checkpointCompiled(Work work,String name,String content) {
+        require(work.adaptive && work.revision.stage==TaskStage.FRONTEND &&
+                Set.of("App.tsx","styles.css").contains(name),"Invalid AIS checkpoint.");
+        var b=executing(work);
+        require(b!=null,"Stage dispatch is no longer current.");
+        saveCandidate(b,work.revision.id,"compiled",name,content);
+    }
+
     private void supersede(ApplicationBuild b,Header h) {
         db.update("update studio_stage_revisions set current=false where id=?",h.id);
         task(b,h.stage).setStatus(TaskStatus.WAITING);
@@ -248,13 +350,15 @@ public class StageReviewService {
         }
         return inputs;
     }
-    private void enqueue(ApplicationBuild b,TaskStage stage,String feedback) {
+    private UUID enqueue(ApplicationBuild b,TaskStage stage,String feedback) {
         var rows=history(b.id);
         var inputs=dependencies(rows,stage);
         int number=1+rows.stream().filter(h->h.stage==stage).mapToInt(Header::number).max().orElse(0);
+        UUID revision=UUID.randomUUID();
         db.update("insert into studio_stage_revisions(id,build_id,stage,number,state,feedback,inputs) values (?,?,?,?,'QUEUED',?,?::jsonb)",
-                UUID.randomUUID(),b.id,stage.name(),number,feedback,inputs.toString());
+                revision,b.id,stage.name(),number,feedback,inputs.toString());
         b.status=queueStatus(b);
+        return revision;
     }
     private void verifyInputs(UUID build,Header h) {
         var rows=history(build);
@@ -315,8 +419,13 @@ public class StageReviewService {
                 var entry=artifacts.read(scope,ref);
                 require(entry.method()==Method.DETERMINISTIC && entry.validation()!=Validation.FAILED &&
                         entry.inputs().equals(type.requires.stream().sorted().map(refs::get).toList()),"Invalid upstream artifact.");
-                if(entry.output() instanceof Requirements req)
+                if(entry.output() instanceof Requirements req) {
                     require(req.unsupported().isEmpty(),"Resolve unsupported or ambiguous requirements before approval.");
+                    var draft=content.required("requirements");
+                    if(draft.path("version").asInt()==2 || req.criteria().getLast().startsWith("registry-sha256="))
+                        require(req.criteria().getLast().equals("registry-sha256="+AgentArtifactStore.sha256(draft.toString())),
+                                "Registry requirements changed. Request a new revision.");
+                }
                 if(entry.output() instanceof Specification spec)
                     require(scope.project().toString().equals(content.path("specification").path("key").asText())
                             && h.inputs.get(0).equals(content.path("requirementRef"))
@@ -368,7 +477,8 @@ public class StageReviewService {
         if(h.state.equals("RUNNING")) {
             markFailed(b,h,"Worker interrupted. Retry this stage to continue.");return null;
         }
-        if(queueStatus(b).equals("AWAITING_REMOTE")) {b.status="AWAITING_REMOTE";return null;}
+        var recovery=adaptive(b.generator)&&h.stage==TaskStage.FRONTEND?source(b,h.id,"recovery"):null;
+        if(recovery==null && queueStatus(b).equals("AWAITING_REMOTE")) {b.status="AWAITING_REMOTE";return null;}
         boolean nativeReview=NATIVE.equals(b.generator);
         if(!nativeReview) verifyInputs(b.id,h);
         b.status="RUNNING";
@@ -384,8 +494,8 @@ public class StageReviewService {
         if(previous==null && h.stage==TaskStage.FRONTEND && b.parentId!=null) {
             previous=json.createObjectNode().set("source",parse(builds.findById(b.parentId).orElseThrow().files));
         }
-        return new Work(scope,h,task,b.prompt,previous,approved,!nativeReview&&limits.enabled()&&remoteConsent(b.id),
-                nativeReview?GenerationPolicy.NATIVE:GenerationPolicy.ADVANCED);
+        return new Work(scope,h,task,b.prompt,previous,approved,recovery==null&&!nativeReview&&limits.enabled()&&remoteConsent(b.id),
+                nativeReview?GenerationPolicy.NATIVE:GenerationPolicy.ADVANCED,adaptive(b.generator),recovery);
     }
     @Transactional(readOnly=true)
     public void requireRunning(Work w) {
@@ -410,7 +520,7 @@ public class StageReviewService {
             require(result.usage()==null && result.tokens()==0,"Unexpected inference in Native generation.");
         }
         var task=task(b,h.stage);
-        boolean deferred=task.canDefer();
+        boolean deferred=task.canDefer() && (!w.adaptive() || !w.approved().get(TaskStage.ARCHITECTURE).path("storage").asText().equals("sqlite"));
         if(deferred) {task.setStatus(TaskStatus.DEFERRED);tasks.flush();}
         var refs=new EnumMap<Type,Ref>(Type.class);
         for(var ref:h.inputs) {
@@ -422,7 +532,7 @@ public class StageReviewService {
         for(var type:Type.values()) if(type.producer==h.stage) {
             var usage=result.usage();
             var entry=new Entry(type,type.requires.stream().sorted().map(refs::get).toList(),result.handoffs().get(type),
-                    usage==null?Method.DETERMINISTIC:Method.AI_ASSISTED,deferred?Validation.DEFERRED:Validation.PASSED,
+                    usage!=null?Method.AI_ASSISTED:w.recovery()!=null?Method.RESTORED:Method.DETERMINISTIC,deferred?Validation.DEFERRED:Validation.PASSED,
                     h.created,Instant.now(),deferred?Diagnostic.BROWSER_ONLY:type==Type.DELIVERY?Diagnostic.DEPLOYMENT_DEFERRED:null,usage);
             refs.put(type,artifacts.append(w.scope,task.getId(),entry,h.id));
         }
@@ -432,7 +542,7 @@ public class StageReviewService {
                 content,AgentArtifactStore.sha256(content),h.id);
         task.setStatus(deferred?TaskStatus.DEFERRED:TaskStatus.COMPLETED);
         b.status="AWAITING_REVIEW";
-        if(result.usage()!=null) {b.attempts+=result.usage().attempts();b.tokens+=result.tokens();}
+        // ReviewUsage already committed provider events, including rejected attempts.
     }
     @Transactional
     public void fail(Work w,String message) {
@@ -462,11 +572,12 @@ public class StageReviewService {
         release.project=b.project;release.parentId=head.map(ApplicationBuildRepository.Info::getId).orElse(null);
         release.number=head.map(v->v.getNumber()+1).orElse(1);release.specification=spec.toString();
         release.prompt=b.prompt;release.generator=nativeReview?"Native · Approved specification":
-                b.generator.contains("Mock")?"Mock inference · Agent Development":"AI Agent Development";
-        release.files=frontend.required("source").toString();release.preview=frontend.required("preview").toString();
+                adaptive(b.generator)?b.generator.substring(PREFIX.length()):b.generator.contains("Mock")?"Mock inference · Agent Development":"AI Agent Development";
+        var delivered=adaptive(b.generator)?AdaptiveStudio.deliverySource(frontend,design.path("storage").asText().equals("sqlite")):frontend.required("source");
+        release.files=delivered.toString();release.preview=frontend.required("preview").toString();
         var prior=head.map(v->parse(builds.findById(v.getId()).orElseThrow().files)).orElse(json.createObjectNode());
-        release.changed=StudioService.changes(frontend.required("source"),prior).toString();
-        try {release.archive=StudioCompiler.archive(frontend.required("source"));} catch(java.io.IOException e){throw new IllegalStateException("ZIP verification failed.",e);}
+        release.changed=StudioService.changes(delivered,prior).toString();
+        try {release.archive=StudioCompiler.archive(delivered);} catch(java.io.IOException e){throw new IllegalStateException("ZIP verification failed.",e);}
         require(AgentArtifactStore.sha256(release.archive).equals(approved.get(TaskStage.DEVOPS).path("delivery").path("archiveHash").asText()),"Delivery digest changed.");
         release.status="COMPLETED";release.finished=Instant.now();release.summary="Approved after eight stage reviews.";
         release.tokens=b.tokens;release.attempts=b.attempts;
@@ -477,13 +588,16 @@ public class StageReviewService {
     }
 
     private JsonNode agentSpecification(ApplicationBuild b,JsonNode design,JsonNode frontend,Map<TaskStage,JsonNode> approved) {
-        var spec=json.createObjectNode().put("agentSource",true).put("mock",b.generator.contains("Mock")).put("purpose",b.prompt);
+        var spec=json.createObjectNode().put("agentSource",true)
+                .put("mock",b.generator.contains("Mock")||AIS_MOCK.equals(b.generator)).put("purpose",b.prompt);
         spec.setAll((com.fasterxml.jackson.databind.node.ObjectNode)design);
         spec.set("criteria",json.valueToTree(WebsiteBrief.labels((com.fasterxml.jackson.databind.node.ObjectNode)design.required("requirements"))));
         spec.set("modules",json.valueToTree(WebsiteBrief.labels((com.fasterxml.jackson.databind.node.ObjectNode)design.required("architecture"))));
-        spec.putArray("limitations").add("Browser only. Deployment deferred.");
+        spec.putArray("limitations").add(adaptive(b.generator)&&design.path("storage").asText().equals("sqlite")
+                ?"Single-user loopback SQLite server. Deployment deferred.":"Browser only. Deployment deferred.");
         spec.set("review",approved.get(TaskStage.CODE_REVIEW).required("review"));
         spec.set("inferredFiles",frontend.required("inferredFiles"));
+        if(frontend.has("provenance")) spec.set("provenance",frontend.required("provenance"));
         return spec;
     }
 }

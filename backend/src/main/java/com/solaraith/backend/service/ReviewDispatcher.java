@@ -20,8 +20,12 @@ class ReviewDispatcher {
     private final NativeReviewStages nativeStages;
     private final RemoteGenerationLimits limits;
     private final JdbcTemplate db;
+    private final ReviewUsage usage;
+    private final AdaptiveStudio stagesAis;
 
-    ReviewDispatcher(StageReviewService reviews,ReviewStageRunner stages,RemoteGenerationLimits limits,JdbcTemplate db, NativeReviewStages nativeStages) {
+    ReviewDispatcher(StageReviewService reviews,ReviewStageRunner stages,RemoteGenerationLimits limits,JdbcTemplate db, NativeReviewStages nativeStages, ReviewUsage usage, AdaptiveStudio stagesAis) {
+        this.stagesAis=stagesAis;
+        this.usage=usage;
         this.nativeStages=nativeStages;
         this.reviews=reviews;this.stages=stages;this.limits=limits;this.db=db;
     }
@@ -50,7 +54,7 @@ class ReviewDispatcher {
                     result=nativeStages.execute(work,()->reviews.requireRunning(work));
                 } else {
                     if(work.remote()) limits.approveWorkflow(scope.project(),scope.workflow());
-                    result=stages.execute(work.task(),work.prompt(),work.revision().feedback(),work.previous(),work.approved(),()->reviews.requireRunning(work));
+                    result=work.adaptive()?stagesAis.execute(work,()->reviews.requireRunning(work),usage.session(work)):stages.execute(work.task(),work.prompt(),work.revision().feedback(),work.previous(),work.approved(),()->reviews.requireRunning(work),usage.session(work));
                 }
                 reviews.finish(work,result);
             } catch(Exception ex) {

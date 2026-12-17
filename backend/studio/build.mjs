@@ -1,9 +1,11 @@
 import {readFileSync, writeFileSync, mkdirSync, symlinkSync, readdirSync, existsSync} from 'node:fs';
 import {join, dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {plan} from './spec.mjs';
 import {validateApproved} from './native-review.mjs';
+import {registryGenerator,semanticGenerator} from './registry.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const templates=fileURLToPath(new URL('./templates/',import.meta.url));
@@ -39,21 +41,34 @@ const assets=['logic.ts','storage.ts','Records.tsx','App.tsx','styles.css','test
 function sources(spec,base) {
   const {name,key,category,modules,collections,routes,navigation}=spec;
   const model={name,key,category,modules,collections,routes,navigation};
+  const registered=spec.sage?.specificationVersion===2;
+  const semantic=registered && spec.sage.generatorVersion===semanticGenerator;
+  if(registered){
+    if(!semantic && spec.sage.generatorVersion!==registryGenerator)throw Error('Unsupported registry generator.');
+    model.sage=spec.sage;
+    const {name,fields}=spec.sage.entities[0];
+    model.layout=createHash('sha256').update(JSON.stringify([name,fields])).digest('hex');
+  }
   // Versioned source is immutable. Only replace the files owned by each changed setting.
   const files={...base};
   if (!base) {
-    for(const file of assets) files[file==='test.mjs'?file:'src/'+file]=readFileSync(join(templates,file),'utf8');
+    const sources=registered?{'src/App.tsx':'RegistryApp.tsx','src/storage.ts':'registry-storage.ts',
+      'src/logic.ts':'logic.ts','src/styles.css':'styles.css','src/fields.ts':semantic?'fields-v3.ts':'fields.ts','test.mjs':'registry-test.mjs'}
+      :Object.fromEntries(assets.map(file=>[file==='test.mjs'?file:'src/'+file,file]));
+    for(const [path,file] of Object.entries(sources))files[path]=readFileSync(join(templates,file),'utf8');
+    if(semantic)files['test.mjs']+=readFileSync(join(templates,'letter-test.mjs'),'utf8');
     files['index.html']='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Application</title></head><body style="margin:0"><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>';
     files['src/main.tsx']='import {createRoot} from "react-dom/client";\nimport App from "./App";\nimport "./styles.css";\nimport "./theme.css";\ncreateRoot(document.getElementById("root")!).render(<App/>);\n';
     files['tsconfig.json']=json(config);
     files['package.json']=json(manifest);
-    files['src/items.json']=json(inventory(spec));
+    if(!registered)files['src/items.json']=json(inventory(spec));
   }
   files['src/theme.css']=colors(spec.theme);
   files['src/model.json']=json(model);
   files['README.md']=['# '+name,'A browser-local '+category+' demo built with React, TypeScript and Vite.',
     'Features: '+[...modules,...collections.map(c=>c.name+' ('+c.fields.join(', ')+')')].join(', '),
     'Use Node 24 or newer. Run npm install, npm test, npm run build and npm run dev from this directory.',
+    registered?'Browser-local records are scoped to this project and field layout. Use fictional data only.':
     'Sample records are fictional. Changes persist in this browser using project-specific localStorage. Reset demo clears them.',
     'Replace src/storage.ts with an authenticated data service before using real data. '+spec.limitations.join(' ')].join('\n\n')+'\n';
   return files;

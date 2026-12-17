@@ -116,10 +116,10 @@ public class WorkflowArtifactService {
         }
     }
 
-    private static SourceMarker unfinishedImplementation(String path, String content) {
+    private static SourceMarker unfinishedImplementation(String path, String content, boolean reviewed) {
         boolean typescript = path.endsWith(".ts") || path.endsWith(".tsx");
         var markers = new ArrayList<SourceMarker>();
-        String code = maskCommentsAndStrings(content, typescript, markers);
+        String code = maskCommentsAndStrings(content, typescript, markers, reviewed);
         if (path.endsWith(".tsx")) {
             code = maskJsxText(code);
         }
@@ -133,7 +133,7 @@ public class WorkflowArtifactService {
     }
 
     private static String maskCommentsAndStrings(String source, boolean lineComments,
-            List<SourceMarker> markers) {
+            List<SourceMarker> markers, boolean reviewed) {
         char[] masked = source.toCharArray();
         char quote = 0;
         boolean lineComment = false;
@@ -144,14 +144,14 @@ public class WorkflowArtifactService {
             char next = index + 1 < source.length() ? source.charAt(index + 1) : 0;
             if (lineComment) {
                 if (current == '\n' || current == '\r') {
-                    addCommentMarker(source, commentStart, index, markers);
+                    addCommentMarker(source, commentStart, index, markers, reviewed);
                     lineComment = false;
                 } else {
                     mask(masked, index, index + 1);
                 }
             } else if (blockComment) {
                 if (current == '*' && next == '/') {
-                    addCommentMarker(source, commentStart, index, markers);
+                    addCommentMarker(source, commentStart, index, markers, reviewed);
                     mask(masked, index, index + 2);
                     index++;
                     blockComment = false;
@@ -184,15 +184,18 @@ public class WorkflowArtifactService {
             }
         }
         if (lineComment) {
-            addCommentMarker(source, commentStart, source.length(), markers);
+            addCommentMarker(source, commentStart, source.length(), markers, reviewed);
         } else if (blockComment) {
-            addCommentMarker(source, commentStart, source.length(), markers);
+            addCommentMarker(source, commentStart, source.length(), markers, reviewed);
         }
         return new String(masked);
     }
 
-    private static void addCommentMarker(String source, int start, int end, List<SourceMarker> markers) {
-        Matcher comment = COMMENT_MARKER.matcher(source.substring(start, end));
+    private static final Pattern REVIEWED_COMMENT_MARKER = Pattern.compile(
+            "(?im)^\\s*\\**\\s*(TODO|FIXME|IMPLEMENT_ME|PLACEHOLDER_IMPLEMENTATION|INSERT_IMPLEMENTATION_HERE)\\b");
+
+    private static void addCommentMarker(String source, int start, int end, List<SourceMarker> markers, boolean reviewed) {
+        Matcher comment = (reviewed ? REVIEWED_COMMENT_MARKER : COMMENT_MARKER).matcher(source.substring(start, end));
         if (comment.find()) {
             markers.add(new SourceMarker(comment.group(1).toUpperCase(java.util.Locale.ROOT),
                     "comment", start + comment.start()));
@@ -317,6 +320,9 @@ public class WorkflowArtifactService {
 
     @org.springframework.beans.factory.annotation.Value("${app.generation.website.max-attempts:2}")
     private int websiteMaxAttempts=MAX_ATTEMPTS;
+
+    @org.springframework.beans.factory.annotation.Value("${app.generation.interactive.deterministic-styling:${app.generation.website.deterministic-styling:false}}")
+    private boolean interactiveStyling;
 
     WorkflowArtifactService(AiService aiService, GeneratedFileRepository repository,
             ObjectMapper mapper, WorkflowArtifactCheckpoint checkpoints,
@@ -498,6 +504,44 @@ public class WorkflowArtifactService {
         return Map.copyOf(saved);
     }
 
+    InteractiveComponent.Candidate reviewedComponent(WorkflowTask task, InteractiveComponent.Brief brief) {
+        Path root = websiteTooling();
+        if(root==null || !root.isAbsolute() || !java.nio.file.Files.isRegularFile(root.resolve("backend/studio/check-component.cjs"))
+                || !java.nio.file.Files.isRegularFile(root.resolve("backend/studio/website-test.mjs"))
+                || !java.nio.file.Files.isRegularFile(root.resolve("node_modules/typescript/bin/tsc"))
+                || !java.nio.file.Files.isRegularFile(root.resolve("node_modules/vite/bin/vite.js")))
+            throw new IllegalStateException("Configure trusted interactive TypeScript, Vite and browser tooling before generation.");
+        var criteria = mapper.createObjectNode().put("criteria",brief.approved()).put("preparePrimary",true).toString();
+        // Across all component retries, never dispatch more than the per-file styling allowance.
+        var stylesLeft = new java.util.concurrent.atomic.AtomicInteger(Math.clamp(websiteMaxAttempts,1,MAX_ATTEMPTS));
+        return generateWithRetries(task,FrontendWebsite.APP,"component",InteractiveComponent.prompt(brief.full()),
+                InteractiveComponent.SCHEMA,"",result -> {
+            String app = InteractiveComponent.assemble(mapper,result.content(),root);
+            var files = new LinkedHashMap<>(FrontendWebsite.scaffolds());
+            files.put(FrontendWebsite.APP,app);
+            validateReviewedWebsiteApp(app);
+            if(interactiveStyling) {
+                files.put(FrontendWebsite.STYLE,LocalWebsiteStyles.render(app,brief.approved()));
+            } else {
+                files.put(FrontendWebsite.STYLE,"");
+                FrontendWebsite.component(files,root,criteria,false);
+                String stylePrompt = FrontendWebsite.stylePrompt(brief.approved(),app,false);
+                generateWithRetries(task,FrontendWebsite.STYLE,"interactive-style",()->{
+                    if(stylesLeft.getAndDecrement()<=0)
+                        throw new AiService.GenerationFailure("website","BUDGET","Styling attempts exhausted. Review the scope and retry.");
+                    return stylePrompt;
+                },()->FrontendWebsite.SCHEMA,"",null,style -> {
+                    files.put(FrontendWebsite.STYLE,FrontendWebsite.readSource(mapper,style.content()));
+                    validateReviewedWebsite(files);
+                    return style;
+                });
+            }
+            validateReviewedWebsite(files);
+            var preview = FrontendWebsite.component(files,root,criteria,true);
+            return new InteractiveComponent.Candidate(Map.copyOf(files),preview);
+        });
+    }
+
     Map<String, String> generateWebsiteBundle(WorkflowTask task, String requirements, java.nio.file.Path tooling,
             java.nio.file.Path preview) {
         var files = new LinkedHashMap<String, String>();
@@ -592,10 +636,32 @@ public class WorkflowArtifactService {
     }
 
     private void validateWebsite(Map<String, String> files) {
+        validateWebsiteScaffold(files);
+        validateWebsiteApp(files.get(FrontendWebsite.APP));
+        validateWebsiteStyle(files);
+    }
+
+    private void validateReviewedWebsite(Map<String, String> files) {
+        validateWebsiteScaffold(files);
+        validateReviewedWebsiteApp(files.get(FrontendWebsite.APP));
+        validateWebsiteStyle(files);
+    }
+
+    void validateAdaptiveApp(String app) { validateReviewedWebsiteApp(app); }
+
+    private void validateReviewedWebsiteApp(String app) {
+        validateSourceContent(FrontendWebsite.APP,app,true);
+        validateFrontendImports(FrontendWebsite.APP,app);
+        FrontendWebsite.checkApp(app);
+    }
+
+    private void validateWebsiteScaffold(Map<String, String> files) {
         for (String path : FrontendWebsite.SCAFFOLDS) {
             requireValidCandidate(path, files.get(path), null, null);
         }
-        validateWebsiteApp(files.get(FrontendWebsite.APP));
+    }
+
+    private void validateWebsiteStyle(Map<String, String> files) {
         requireValidCandidate(FrontendWebsite.STYLE, files.get(FrontendWebsite.STYLE), null, null);
         FrontendWebsite.checkStyle(files.get(FrontendWebsite.APP), files.get(FrontendWebsite.STYLE));
     }
@@ -1058,7 +1124,10 @@ public class WorkflowArtifactService {
             java.util.function.Function<AiService.ArtifactResult, T> validate) {
         String lastCategory = "GENERATION";
         String lastReason = "No complete response was returned.";
-        int maxAttempts=unit.equals("website")?Math.clamp(websiteMaxAttempts,1,MAX_ATTEMPTS):MAX_ATTEMPTS;
+        boolean component = unit.equals("component");
+        boolean interactive = component || unit.equals("interactive-style");
+        String rejected = null;
+        int maxAttempts=interactive || unit.equals("website")?Math.clamp(websiteMaxAttempts,1,MAX_ATTEMPTS):MAX_ATTEMPTS;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             long started = System.nanoTime();
             AiService.ArtifactResult generation;
@@ -1068,6 +1137,8 @@ public class WorkflowArtifactService {
                 if (budget != null) {
                     generation = budget.call(() -> aiService.generateArtifact(input, outputSchema, path,
                             generationCapability(unit, path)));
+                } else if (interactive) {
+                    generation = aiService.interactive(input, outputSchema, path,rejected);
                 } else if (unit.equals("website")) {
                     generation = aiService.generateArtifact(input, outputSchema, path, GenerationCapability.WEBSITE);
                 } else {
@@ -1085,7 +1156,7 @@ public class WorkflowArtifactService {
                 lastCategory = exception.category();
                 lastReason = exception.getMessage();
                 AiService.Inference settings = null;
-                if (!exception.category().equals("CONFIGURATION")) {
+                if (!interactive && !exception.category().equals("CONFIGURATION")) {
                     settings = aiService.artifactInference(generationCapability(unit, path), path);
                 }
                 var diagnostic = settings == null ? null : new AiService.ArtifactResult(null, settings.model(),
@@ -1094,11 +1165,15 @@ public class WorkflowArtifactService {
                 if (Set.of("DISABLED", "CONSENT_REQUIRED", "CREDENTIALS", "CONFIGURATION", "BUDGET", "CONTEXT",
                         "HTTP_401", "HTTP_403", "HTTP_404", "HTTP_429", "QUOTA_OR_BILLING").contains(lastCategory)) throw exception;
                 if (!lastCategory.equals("TRANSIENT_HTTP_503")) {
-                    feedback = retryFeedback(lastCategory, lastReason);
+                    if (!interactive) feedback = retryFeedback(lastCategory,lastReason);
+                    else if (lastCategory.equals("SCHEMA")) feedback=component
+                            ? "\nCorrection [INVALID_JSON]: Return only complete JSON with hooks and body."
+                            : "\nCorrection [INVALID_JSON]: Return only complete JSON with source.";
                 }
                 logGeneration(task, path, unit, attempt, lastCategory, diagnostic);
                 continue;
             } catch (IllegalArgumentException exception) {
+                if(interactive) throw exception;
                 lastCategory = "GENERATION_INPUT";
                 lastReason = WorkflowArtifactCheckpoint.sanitizeReason(exception.getMessage());
                 recordFailure(task, path, lastCategory, unitReason(unit, lastReason), null,
@@ -1108,6 +1183,7 @@ public class WorkflowArtifactService {
                 continue;
             } catch (IllegalStateException | TransientAiException | NonTransientAiException
                     | ResourceAccessException exception) {
+                if(interactive) throw exception;
                 lastCategory = "PROVIDER";
                 lastReason = WorkflowArtifactCheckpoint.sanitizeReason(exception.getMessage());
                 recordFailure(task, path, lastCategory, unitReason(unit, lastReason), null,
@@ -1118,6 +1194,7 @@ public class WorkflowArtifactService {
             }
 
             if (generation == null) {
+                if(interactive) throw new IllegalStateException("Provider response metadata unavailable.");
                 lastCategory = "MISSING_RESPONSE";
                 lastReason = "AI provider returned no generation metadata.";
                 recordFailure(task, path, lastCategory, unitReason(unit, lastReason), null,
@@ -1136,24 +1213,43 @@ public class WorkflowArtifactService {
                     logGeneration(task, path, unit, attempt, "PASS", generation);
                     return accepted;
                 } catch (IllegalArgumentException exception) {
-                    lastCategory = "VALIDATION";
-                    lastReason = WorkflowArtifactCheckpoint.sanitizeReason(exception.getMessage());
+                    if(component) {
+                        var problem=InteractiveComponent.classify(exception);
+                        lastCategory=problem.category;
+                        lastReason=problem.getMessage();
+                    } else if(interactive) {
+                        lastCategory="STYLING";
+                        lastReason="Return local CSS matching the literal App classes as a JSON source string.";
+                    } else {
+                        lastCategory = "VALIDATION";
+                        lastReason = WorkflowArtifactCheckpoint.sanitizeReason(exception.getMessage());
+                    }
                 }
             }
 
+            if (component) {
+                InteractiveRejectionCapture.record(task.getWorkflowRun().getId(),generation);
+                if(attempt<maxAttempts && generation.content()!=null && generation.content().length()<=64000)
+                    rejected=generation.content();
+            }
             recordFailure(task, path, lastCategory, unitReason(unit, lastReason), generation, generation.durationMs());
-            feedback = unit.equals("website") && lastCategory.equals("TRUNCATED")
+            if(interactive) {
+                feedback = "\nCorrection ["+lastCategory+"]: "+lastReason
+                        +(lastCategory.equals("TRUNCATED")?" Reduce repetition and decoration. Preserve all requested behavior.":"")
+                        +(component?" Return only complete JSON with hooks and body.":" Return only JSON with source.");
+            } else feedback = unit.equals("website") && lastCategory.equals("TRUNCATED")
                     ? "\nThe previous response exceeded the token limit. Regenerate the requested file as one complete source string. Reduce "
                         + "ornamental markup and repetition while retaining all required behavior or styling.\n"
                     : retryFeedback(lastCategory, lastReason);
             logGeneration(task, path, unit, attempt, lastCategory, generation);
         }
         throw new IllegalStateException("Artifact " + path + " (" + unit + ") failed after " + maxAttempts
-                + " generation attempts. Last failure [" + lastCategory + "]: " + lastReason);
+                + " generation attempts. Last failure [" + lastCategory + "]: " + lastReason
+                + (interactive ? " Retry this stage or reopen Requirements to narrow scope." : ""));
     }
 
     private GenerationCapability generationCapability(String unit, String path) {
-        if (unit.equals("website")) return GenerationCapability.WEBSITE;
+        if (unit.equals("website") || unit.equals("component") || unit.equals("interactive-style")) return GenerationCapability.WEBSITE;
         if (unit.startsWith("inventory")) return GenerationCapability.ROUTE_INVENTORY;
         if (unit.startsWith("requirements")) return GenerationCapability.REQUIREMENTS;
         if (unit.startsWith("database")) return GenerationCapability.DATABASE;
@@ -1183,8 +1279,7 @@ public class WorkflowArtifactService {
     }
 
     private boolean isTruncated(String finishReason) {
-        return "length".equalsIgnoreCase(finishReason)
-                || "max_tokens".equalsIgnoreCase(finishReason);
+        return InteractiveComponent.truncated(finishReason);
     }
 
     private void recordFailure(
@@ -1208,6 +1303,7 @@ public class WorkflowArtifactService {
             long fallbackDurationMs,
             GeneratedFile.GenerationSource source
     ) {
+        if (AiService.rejectAttempt(path,category,reason)) return;
         checkpoints.recordFailure(
                 task.getWorkflowRun().getId(),
                 task.getStage(),
@@ -1328,18 +1424,22 @@ public class WorkflowArtifactService {
         validate(path, content, contract, null);
     }
 
-    private void validate(String path, String content, String contract, String architecture) {
+    private void validateSourceContent(String path, String content, boolean reviewed) {
         if (content == null || content.isBlank() || content.length() > MAX_CONTENT_CHARS
                 || content.indexOf(0) >= 0 || (!path.endsWith(".md") && content.stripLeading().startsWith("```"))) {
             throw new IllegalArgumentException("Missing, oversized or fenced file content");
         }
         if (path.endsWith(".ts") || path.endsWith(".tsx") || path.endsWith(".css")) {
-            SourceMarker marker = unfinishedImplementation(path, content);
+            SourceMarker marker = unfinishedImplementation(path, content, reviewed);
             if (marker != null) {
                 throw new IllegalArgumentException("Unfinished implementation marker '" + marker.marker()
                         + "' in " + marker.context() + " at line " + lineNumber(content, marker.offset()) + ".");
             }
         }
+    }
+
+    private void validate(String path, String content, String contract, String architecture) {
+        validateSourceContent(path,content,false);
         try {
             if (path.equals("frontend/package.json")) {
                 var json = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(content);

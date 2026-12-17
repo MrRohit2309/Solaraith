@@ -241,6 +241,53 @@ class StudioMigrationIT {
         assertThrows(IllegalArgumentException.class,()->store.read(scope,refs.get(Type.DELIVERY)));
     }
 
+    @Test void interactiveDispatchAndLateUsageAreIdempotentAndRevisionScoped() throws Exception {
+        previousSchema();
+        setupRun();
+        db.execute("create table users(id uuid primary key)");
+        db.execute(ledgerMigration);
+        db.execute(Files.readString(Path.of("migrations/003_stage_reviews.sql")));
+        // Match the original Hibernate agent log columns omitted by the minimal legacy fixture.
+        db.execute("""
+                alter table agent_logs add column level text, add column attempt_number integer,
+                  add column termination_reason text, add column generation_duration_ms bigint
+                """);
+        db.update("update application_builds set revision=0 where id=?",build);
+        db.update("insert into studio_reviews(build_id) values (?)",build);
+        UUID id=UUID.randomUUID();
+        db.update("""
+                insert into studio_stage_revisions(id,build_id,stage,number,state,feedback,inputs)
+                values (?,?,'FRONTEND',1,'RUNNING','','[]')
+                """,id,build);
+        var header=new StageReviewService.Header(id,TaskStage.FRONTEND,1,true,"RUNNING",null,"",null,null,Instant.now());
+        var task=new WorkflowTask();
+        task.setId(task(Type.SOURCE));
+        var work=new StageReviewService.Work(scope,header,task,"",null,Map.of(),false,GenerationPolicy.ADVANCED);
+        var journal=new ReviewUsage(db,new DataSourceTransactionManager(Objects.requireNonNull(db.getDataSource())));
+        var session=journal.session(work);
+        var options=new AiService.Inference("fixture",8192,2600,0.1,Duration.ofSeconds(60));
+        var first=session.next(FrontendWebsite.APP,options);
+        first.dispatch();
+        assertThrows(com.solaraith.backend.exception.DuplicateResourceException.class,
+                ()->journal.session(work).next(FrontendWebsite.APP,options).dispatch());
+        var result=new AiService.ArtifactResult(null,"fixture",null,17,"stop",150,options);
+        first.returned(result);
+        first.returned(result);
+        session.rejected(FrontendWebsite.APP,"HTML","Remove document tags.");
+        var last=session.next(FrontendWebsite.APP,options);
+        last.dispatch();
+        db.update("update application_builds set status='CANCELLED' where id=?",build);
+        last.returned(result);
+        last.returned(result);
+        assertThrows(com.solaraith.backend.exception.DuplicateResourceException.class,
+                ()->session.next(FrontendWebsite.STYLE,options).dispatch());
+        assertEquals("2:34:CANCELLED",db.queryForObject(
+                "select attempts||':'||tokens||':'||status from application_builds where id=?",String.class,build));
+        assertEquals(2,count("agent_logs where prompt_tokens is null and completion_tokens=17"));
+        assertEquals(1,count("agent_logs where failure_category='HTML' and attempt_number=1"));
+        assertEquals(0,count("remote_generation_ledger"));
+    }
+
     @Test void reviewMigrationPreservesLegacyHandoffAndScopesRepeatedArtifactsToRevisions() throws Exception {
         previousSchema();
         setupRun();

@@ -43,6 +43,8 @@ class NativeReviewStages {
                 requirements.required("unsupported").forEach(g->gaps.add(g.asText()));
                 requirements.required("ambiguous").forEach(g->gaps.add(g.asText()));
                 if(labels.isEmpty()) labels.add("Clarify the requested record editor.");
+                if(requirements.path("version").asInt()==2)
+                    labels.add("registry-sha256="+sha256(requirements.toString()));
                 artifacts.put(Type.REQUIREMENTS,new Requirements(labels,gaps));
             }
             case ARCHITECTURE -> {
@@ -103,7 +105,8 @@ class NativeReviewStages {
             case CODE_REVIEW -> {
                 var spec=design.required("specification");
                 var model=json.readTree(frontend.required("source").required("src/model.json").asText());
-                var fields=List.of("name","key","category","modules","collections","routes","navigation");
+                var fields=new ArrayList<>(List.of("name","key","category","modules","collections","routes","navigation"));
+                if(spec.path("sage").path("specificationVersion").asInt()==2) fields.add("sage");
                 for(var field:fields) if(!spec.required(field).equals(model.required(field)))
                     throw new IllegalStateException("Generated application model changed.");
                 var gaps=List.of("Browser storage only. No server, relationship enforcement or deployment.");

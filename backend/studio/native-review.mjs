@@ -1,4 +1,6 @@
 import {z} from 'zod';
+import {registryRequirement,registryArchitecture} from './registry-review.mjs';
+import {validateRegistrySpecification} from './registry.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {collection, localPatch, patchSchema, specSchema} from './spec.mjs';
 import {foundation, gapMessage, unsupported} from './sage.mjs';
@@ -122,12 +124,17 @@ function edit(draft,feedback) {
 export function requirementCandidate(input) {
   const {previous,feedback=''}=input;
   const replacement=feedback.match(/^replace requirements:\s*([\s\S]+)$/i);
-  if (replacement) return initial({...input,prompt:replacement[1]});
+  if (replacement) return requirementCandidate({...input,previous:undefined,feedback:'',prompt:replacement[1]});
+  if (!previous || previous.version===2) {
+    const candidate=registryRequirement(input);
+    if (candidate) return candidate;
+  }
   if (!previous) return initial(input);
   return edit(requirements.parse(previous),feedback);
 }
 
 export function architectureCandidate({approved,previous,feedback=''}) {
+  if(approved?.version===2)return registryArchitecture({approved,previous,feedback});
   const req = requirements.parse(approved);
   if (req.unsupported.length || req.ambiguous.length || !req.entity || !isDeepStrictEqual(req,describe(req)))
     throw Error('Invalid approved requirements.');
@@ -158,6 +165,7 @@ export function architectureCandidate({approved,previous,feedback=''}) {
 }
 
 export function validateApproved(value,key) {
+  if(value?.sage?.specificationVersion===2)return validateRegistrySpecification(value,key);
   const spec = specSchema.parse(value);
   if (!isDeepStrictEqual(spec,value) || spec.key!==key || spec.sage?.provenance.policy!=='NATIVE'
       || spec.sage.provenance.planning!=='deterministic' || spec.sage.unsupported.length

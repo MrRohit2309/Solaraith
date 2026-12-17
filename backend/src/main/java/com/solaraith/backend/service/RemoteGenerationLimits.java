@@ -191,7 +191,7 @@ class RemoteGenerationLimits {
         authorize();
         int context = request.inference().context();
         int output = request.inference().maxOutput();
-        boolean website = request.capability() == GenerationCapability.WEBSITE;
+        boolean website = request.capability() == GenerationCapability.WEBSITE || request.capability() == GenerationCapability.AIS;
         boolean appUnit = website && FrontendWebsite.APP.equals(request.artifactPath());
         boolean styleUnit = website && FrontendWebsite.STYLE.equals(request.artifactPath());
         Scope scope = current.get().scope;

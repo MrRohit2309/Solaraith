@@ -124,6 +124,7 @@ final class OpenAiCompatibleGenerationProvider implements GenerationProvider {
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(payload)).build();
             limits.reserve(request);
+            request.dispatch().run();
             HttpResponse<byte[]> response = transport.send(http);
             int status = response.statusCode();
             if (status < 200 || status >= 300) {
@@ -141,7 +142,7 @@ final class OpenAiCompatibleGenerationProvider implements GenerationProvider {
                 }
                 throw failure("HTTP_" + status, "Remote provider returned HTTP " + status + ".");
             }
-            var decoded = decode(response.body(), key, request.schema() != null);
+            var decoded = decode(response.body(), key, request);
             if ((decoded.promptTokens() != null && decoded.promptTokens() > options.context())
                     || (decoded.completionTokens() != null && decoded.completionTokens() > options.maxOutput())) {
                 limits.block();
@@ -155,32 +156,44 @@ final class OpenAiCompatibleGenerationProvider implements GenerationProvider {
         }
     }
 
-    private Response decode(byte[] response, String key, boolean structured) throws IOException {
+    private Response decode(byte[] response, String key, Request request) throws IOException {
         JsonNode json = mapper.readTree(response);
         if (json == null || !json.isObject()) throw failure("PROTOCOL", "Remote response is not a completion object.");
         JsonNode choice = json.path("choices").path(0);
         JsonNode content = choice.path("message").path("content");
         String finish = choice.path("finish_reason").asText("");
-        if (!choice.path("message").path("refusal").isMissingNode()
-                && !choice.path("message").path("refusal").isNull()
-                || !List.of("stop", "length").contains(finish)) {
-            throw failure("INCOMPLETE", "Remote provider returned a refusal or an unsupported completion outcome.");
-        }
-        if (!content.isTextual() || content.asText().isBlank() || content.asText().contains(key)) {
-            throw failure("UNSAFE_RESPONSE", "Remote provider did not return safe artifact text.");
-        }
-        if (structured && finish.equals("stop")) {
-            try {
-                var parsed = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(content.asText());
-                if (parsed == null || !parsed.isObject()) throw failure("SCHEMA", "Remote structured output is not a JSON object.");
-            } catch (IOException exception) {
-                throw failure("SCHEMA", "Remote structured output is not a single JSON object.");
-            }
-        }
+        boolean source = request.capability()==GenerationCapability.WEBSITE
+                && (FrontendWebsite.APP.equals(request.artifactPath()) || FrontendWebsite.STYLE.equals(request.artifactPath()));
         var usage = json.path("usage");
+        Integer prompt = tokenCount(usage.path("prompt_tokens"));
+        Integer completion = tokenCount(usage.path("completion_tokens"));
+        try {
+            if (!choice.path("message").path("refusal").isMissingNode()
+                    && !choice.path("message").path("refusal").isNull()
+                    || (!List.of("stop", "length").contains(finish) && !(source && InteractiveComponent.truncated(finish)))) {
+                throw failure("INCOMPLETE", "Remote provider returned a refusal or an unsupported completion outcome.");
+            }
+            if (!content.isTextual() || content.asText().isBlank() || content.asText().contains(key)) {
+                throw failure("UNSAFE_RESPONSE", "Remote provider did not return safe artifact text.");
+            }
+            if (request.schema()!=null && finish.equals("stop")) {
+                try {
+                    var parsed = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(content.asText());
+                    if (parsed == null || !parsed.isObject()) throw failure("SCHEMA", "Remote structured output is not a JSON object.");
+                } catch (IOException exception) {
+                    throw failure("SCHEMA", "Remote structured output is not a single JSON object.");
+                }
+            }
+        } catch (AiService.GenerationFailure rejected) {
+            // Report only safe usage metadata. A malformed structured response still consumed a reservation.
+            if ((prompt!=null && prompt>request.inference().context()) ||
+                    (completion!=null && completion>request.inference().maxOutput())) limits.block();
+            else rejected.reportedUsage(prompt,completion,finish);
+            throw rejected;
+        }
         String model = json.path("model").asText(null);
         return new Response(content.asText(), model != null && model.contains(key) ? null : model,
-                tokenCount(usage.path("prompt_tokens")), tokenCount(usage.path("completion_tokens")), finish);
+                prompt, completion, finish);
     }
 
     private static Integer tokenCount(JsonNode node) {

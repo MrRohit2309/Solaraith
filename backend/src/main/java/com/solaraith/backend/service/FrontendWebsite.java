@@ -41,13 +41,15 @@ final class FrontendWebsite {
             const fs = require('node:fs');
             const source = ts.createSourceFile('App.tsx', fs.readFileSync('src/App.tsx', 'utf8'),
                 ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+            const allowAdaptiveApi = process.argv[3] === 'adaptive-api';
             let invalid = source.referencedFiles.length || source.typeReferenceDirectives.length
                 || source.libReferenceDirectives.length || source.amdDependencies.length || source.moduleName;
             function inspect(node) {
                 if (ts.isImportEqualsDeclaration(node) || ts.isImportTypeNode(node)
                         || node.kind === ts.SyntaxKind.ImportKeyword) invalid = true;
                 if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
-                        && node.moduleSpecifier && node.moduleSpecifier.text !== 'react') invalid = true;
+                        && node.moduleSpecifier && node.moduleSpecifier.text !== 'react'
+                        && !(allowAdaptiveApi && ts.isImportDeclaration(node) && node.moduleSpecifier.text === './api')) invalid = true;
                 ts.forEachChild(node, inspect);
             }
             inspect(source);
@@ -138,16 +140,21 @@ final class FrontendWebsite {
     }
 
     static String stylePrompt(String requirements, String app) {
+        return stylePrompt(requirements,app,true);
+    }
+
+    static String stylePrompt(String requirements, String app, boolean fixedTarget) {
         return """
                 Generate only styles.css for a validated React website. Return JSON with one string field: source.
                 Style the actual class names below, with a professional responsive layout, accessible contrast
                 and focus states. Reuse layout rules, variables and breakpoints. Avoid excessive decoration,
-                duplicated rules, external assets, URLs and imports. Aim for fewer than 2500 completion tokens.
+                duplicated rules, external assets, URLs and imports. %s
                 Apply the requested visual direction and style interactive states already provided by the markup.
                 Validated App.tsx literal class names: %s
                 User website requirements:
                 %s
-                """.formatted(String.join(", ", classes(app)), requirements);
+                """.formatted(fixedTarget?"Aim for fewer than 2500 completion tokens.":"Respect the configured output limit.",
+                        String.join(", ", classes(app)), requirements);
     }
 
     static String readSource(ObjectMapper mapper, String response) {
@@ -214,11 +221,46 @@ final class FrontendWebsite {
         return runIsolated(files,root,null,true,acceptance);
     }
 
+    static WebsitePreview adaptive(Map<String,String> files, Path root, String acceptance) {
+        return adaptive(files,root,acceptance,()->{});
+    }
+
+    static WebsitePreview adaptive(Map<String,String> files, Path root, String acceptance,Runnable compiled) {
+        return runIsolated(files,root,null,true,acceptance,false,true,compiled);
+    }
+
     private static WebsitePreview runIsolated(Map<String, String> files, Path toolingRoot, Path output, boolean bundle) {
         return runIsolated(files,toolingRoot,output,bundle,null);
     }
 
     private static WebsitePreview runIsolated(Map<String,String> files,Path toolingRoot,Path output,boolean bundle,String acceptance) {
+        return runIsolated(files,toolingRoot,output,bundle,acceptance,false);
+    }
+
+    static WebsitePreview component(Map<String,String> files, Path root, String criteria, boolean bundle) {
+        return runIsolated(files,root,null,bundle,criteria,true);
+    }
+
+    static com.fasterxml.jackson.databind.JsonNode normalizeComponent(String body, Path root, ObjectMapper mapper)
+            throws IOException {
+        Path work = Files.createTempDirectory("solaraith-component-");
+        try {
+            Files.writeString(work.resolve("response.tsx"),body);
+            Files.writeString(work.resolve("hooks.json"),mapper.writeValueAsString(InteractiveComponent.HOOKS));
+            execute(work,"Component",root.resolve("backend/studio/check-component.cjs"),"--normalize");
+            return mapper.readTree(work.resolve("normalized.json").toFile());
+        } finally {
+            deleteWorkspace(work);
+        }
+    }
+
+    private static WebsitePreview runIsolated(Map<String,String> files, Path toolingRoot, Path output,
+            boolean bundle, String acceptance, boolean component) {
+        return runIsolated(files,toolingRoot,output,bundle,acceptance,component,false,()->{});
+    }
+
+    private static WebsitePreview runIsolated(Map<String,String> files, Path toolingRoot, Path output,
+            boolean bundle, String acceptance, boolean component, boolean adaptive,Runnable compiled) {
         if (toolingRoot == null || !toolingRoot.isAbsolute()) {
             throw new IllegalStateException("Configure a trusted absolute website tooling directory before generation.");
         }
@@ -232,7 +274,10 @@ final class FrontendWebsite {
         try {
             work = Files.createTempDirectory("solaraith-website-build-");
             Files.createSymbolicLink(work.resolve("node_modules"), modules.toRealPath());
-            for (String name : paths(TaskStage.FRONTEND)) {
+            var paths = new java.util.ArrayList<>(paths(TaskStage.FRONTEND));
+            boolean api = adaptive && files.containsKey(AdaptiveStudioStorage.API_PATH);
+            if(api) paths.add(AdaptiveStudioStorage.API_PATH);
+            for (String name : paths) {
                 String content = files.get(name);
                 if (content == null) throw new IllegalArgumentException("Website bundle is missing " + name + ".");
                 Path path = work.resolve(name.substring("frontend/".length()));
@@ -241,7 +286,12 @@ final class FrontendWebsite {
             }
             Path check = work.resolve("check-imports.cjs");
             Files.writeString(check, CHECK_IMPORTS);
-            execute(work, "Imports", check, modules.resolve("typescript").toString());
+            execute(work, "Imports", check, modules.resolve("typescript").toString(),api?"adaptive-api":"");
+            if(acceptance!=null) Files.writeString(work.resolve("acceptance.json"),acceptance);
+            if(component) {
+                Files.writeString(work.resolve("hooks.json"),new ObjectMapper().writeValueAsString(InteractiveComponent.HOOKS));
+                execute(work,"Component",toolingRoot.resolve("backend/studio/check-component.cjs"));
+            }
             execute(work, "TypeScript", tsc, "--project", "tsconfig.json", "--strict", "--noEmit", "--pretty", "false");
             if (!bundle) return null;
             execute(work, "Vite", vite, "build", "--base", "./");
@@ -249,8 +299,8 @@ final class FrontendWebsite {
                 throw new IllegalStateException("The website build did not emit a preview entry point.");
             }
             WebsitePreview preview = WebsitePreview.fromBuild(work.resolve("dist"));
+            compiled.run();
             if(acceptance!=null) {
-                Files.writeString(work.resolve("acceptance.json"),acceptance);
                 execute(work,"Website browser checks",toolingRoot.resolve("backend/studio/website-test.mjs"));
             }
             if (output != null) {
@@ -268,12 +318,14 @@ final class FrontendWebsite {
         } catch (IOException exception) {
             throw new IllegalStateException("The isolated website build workspace or trusted tools are unavailable.", exception);
         } finally {
-            if (work != null) {
-                try (var paths = Files.walk(work)) {
-                    for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
-                } catch (IOException ignored) { }
-            }
+            if (work != null) deleteWorkspace(work);
         }
+    }
+
+    private static void deleteWorkspace(Path work) {
+        try (var paths = Files.walk(work)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+        } catch (IOException ignored) { }
     }
 
     private static void execute(Path work, String name, Path script, String... arguments) throws IOException {

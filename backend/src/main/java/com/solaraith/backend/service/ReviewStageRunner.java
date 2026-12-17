@@ -12,6 +12,8 @@ import java.util.*;
 @Component
 class ReviewStageRunner {
     record Result(ObjectNode content, Map<Type,Output> handoffs, Usage usage, int tokens) {}
+    @org.springframework.beans.factory.annotation.Value("${SOLARAITH_MOCK_INFERENCE:false}")
+    private boolean mock;
     private final WorkflowStageExecutionService agents;
     private final ObjectMapper json;
 
@@ -21,12 +23,12 @@ class ReviewStageRunner {
     }
 
     Result execute(WorkflowTask task, String prompt, String feedback, JsonNode previous,
-                   Map<TaskStage,JsonNode> approved,Runnable checkDispatch) throws IOException {
+                   Map<TaskStage,JsonNode> approved,Runnable checkDispatch, ReviewUsage.Session session) throws IOException {
         checkDispatch.run();
         ObjectNode content=json.createObjectNode();
         var handoffs=new EnumMap<Type,Output>(Type.class);
         var meterBuild=new ApplicationBuild();
-        var meter=new WebsiteBrief.Meter(meterBuild,checkDispatch);
+        var meter=new WebsiteBrief.Meter(meterBuild,checkDispatch,session);
         var requirements=approved.get(TaskStage.REQUIREMENT);
         var architecture=approved.get(TaskStage.ARCHITECTURE);
         var frontend=approved.get(TaskStage.FRONTEND);
@@ -49,16 +51,20 @@ class ReviewStageRunner {
                 handoffs.put(Type.PLAN,new Plan(Arrays.stream(TaskStage.values()).filter(s->!deferred.contains(s)).toList(),deferred));
             }
             case FRONTEND -> {
-                String brief=context+"\nApproved specification: "+architecture
-                        +"\nMark a visible working control data-testid=\"primary-action\". Clicking must change visible text."
-                        +(previous==null?"":"\nModify this previous source, preserving unrelated behavior:\n"+previous.path("source").path("src/App.tsx").asText());
-                var assets=AiService.measure(meter,()->agents.reviewedWebsite(task,brief));
+                check(requirements.required("requirements").equals(architecture.required("requirements")));
+                var brief=new InteractiveComponent.Brief(context+"\nApproved specification: "+architecture,
+                        previous==null?"":previous.path("source").path("src/App.tsx").asText());
+                var candidate=AiService.measure(meter,()->agents.reviewedWebsite(task,brief));
+                var assets=candidate.files();
                 var source=content.putObject("source");
                 new TreeMap<>(assets).forEach((path,value)->source.put(path.substring("frontend/".length()),value));
                 source.put("README.md","# Browser application\nRun npm install and npm run build. Browser storage only.\n");
-                content.set("preview",json.valueToTree(agents.validateCandidate(assets)));
+                content.set("preview",json.valueToTree(candidate.preview()));
                 content.set("inferredFiles",json.valueToTree(meter.paths));
-                content.put("validation","TypeScript and Vite production build passed.");
+                content.putObject("provenance").put("implementation",mock?"Mock component body":"AI-generated component body")
+                        .put("scaffold","Trusted React imports, App wrapper and project files")
+                        .put("styling",meter.paths.contains(FrontendWebsite.STYLE)?(mock?"Mock":"AI-generated"):"Deterministic");
+                content.put("validation","TypeScript, Vite production build and Chrome interaction checks passed.");
                 handoffs.put(Type.SOURCE,manifest(source));
             }
             case BACKEND -> {
@@ -74,7 +80,8 @@ class ReviewStageRunner {
                 frontend.required("source").properties().forEach(e->{
                     if(!e.getKey().equals("README.md")) assets.put("frontend/"+e.getKey(),e.getValue().asText());
                 });
-                var preview=agents.testWebsite(task,assets,json.valueToTree(List.of(context,requirements.toString())).toString());
+                var criteria=json.createObjectNode().put("criteria",context+"\n"+requirements).put("preparePrimary",true);
+                var preview=agents.testWebsite(task,assets,criteria.toString());
                 check(json.valueToTree(preview).equals(frontend.required("preview")));
                 var tests=new Tests(true,true,true,BrowserCheck.PASSED);
                 content.set("checks",json.valueToTree(tests));
